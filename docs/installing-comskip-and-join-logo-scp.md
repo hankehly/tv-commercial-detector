@@ -70,7 +70,7 @@ How the benchmark's join_logo_scp adapter ([#25](https://github.com/hankehly/tv-
 | Logo file | The one for the recording's channel, as written in its label file: `logos/<channel>.lgd` in the data folder. A channel without one is an error for that recording |
 | What it reads | `obs_cut.avs`, the frames join_logo_scp keeps. The frames it cuts are its commercial breaks, including any before the first kept frame and after the last. Where the recording ends comes from the last line of `obs_chapterexe.txt` |
 | Exit code | Only 0 is a result. Anything else is an error for that recording, and is tried again on the next run |
-| A recording it keeps nothing of | An error. join_logo_scp writes a blank `obs_cut.avs`, jlse stops on it, and `jlse-docker` exits with 1. Seen on a 30-second clip from inside a commercial break; a whole recording always has program in it |
+| A recording it keeps nothing of | An error. join_logo_scp writes a blank `obs_cut.avs`, jlse stops on it, and `jlse-docker` exits with 1. Seen on 30 seconds taken from inside a commercial break; a whole recording always has program in it |
 | Saved results | Used again while the recording, the command and the logo file's name are unchanged. After remaking a logo file under the same name, run the benchmark with `--rerun` |
 
 ## Check that it works

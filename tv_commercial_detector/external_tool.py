@@ -130,8 +130,8 @@ class ToolAdapter(Protocol):
         Parameters
         ----------
         recording : Recording
-            The recording the tool analyzed, for output that needs its
-            length, such as a list of the parts to keep.
+            The recording the tool analyzed, for output that can't be read
+            without it, such as a file named after the recording.
         output_folder : Path
             The folder the tool wrote its output to.
 

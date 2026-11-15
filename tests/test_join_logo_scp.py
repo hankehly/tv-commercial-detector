@@ -441,7 +441,7 @@ def test_a_relative_data_folder_gives_the_pipeline_a_logo_file_it_can_find(
     assert call["arguments"][1] == str(absolute / "logos" / "NTV.lgd")
 
 
-ONE_BREAK = {
+ONE_COMMERCIAL_BREAK = {
     "obs_cut.avs": "Trim(0,1799) ++ Trim(5400,107999)\n",
     "obs_chapterexe.txt": "# SCPos:107999 107999\n",
 }
@@ -454,8 +454,8 @@ def test_a_recording_whose_channel_has_no_logo_file_is_an_error_and_the_run_carr
     labels = [("00:01:00", "00:03:00")]
     recording_set.add("a.mp4", 3600.0, labels, channel="TV Osaka", frame_rate=30.0)
     recording_set.add("b.mp4", 3600.0, labels, channel="NTV", frame_rate=30.0)
-    join_logo_scp.answer("a.mp4", ONE_BREAK)
-    join_logo_scp.answer("b.mp4", ONE_BREAK)
+    join_logo_scp.answer("a.mp4", ONE_COMMERCIAL_BREAK)
+    join_logo_scp.answer("b.mp4", ONE_COMMERCIAL_BREAK)
 
     scorecard = recording_set.run(join_logo_scp.detector())
 

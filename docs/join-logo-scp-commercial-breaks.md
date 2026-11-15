@@ -180,7 +180,7 @@ Not reliably.
 
 - **What it can do:** `obs_cut.avs` says exactly what was cut. `obs_jlscp.txt` gives each section's start, end and kind, and the kind alone decides keep or cut (section 3.1), so the two files agree.
 - **What is missing:** the sections where join_logo_scp and we disagree have no kind of their own. A logo-bearing promo, sponsor credit, station ID or preview in the middle of a recording is `L`, like program. Only near the file ends do `Sponsor(add)`, `Trailer(add)`, `Trailer(cut-cancel)` and `Endcard(add)` say more, and join_logo_scp keeps all four while we count them as part of the commercial break.
-- **So:** the kinds can explain a score, for example a false flip that is a `Nologo` stretch of 40 s or more, or an edge offset that equals a kept `Sponsor(add)` or `Trailer(add)` section. Converting them would mean guessing. Issue #7 says tool output is never adjusted, so the adapter should read `obs_cut.avs` only and keep `obs_jlscp.txt` and `obs_logoframe.txt` as raw output for diagnosis.
+- **So:** the kinds can explain a score, for example a false flip that is a `Nologo` stretch of 40 s or more, or an edge offset that equals a kept `Sponsor(add)` or `Trailer(add)` section. Converting them would mean guessing. Issue #7 says tool output is never adjusted, so the adapter should take its commercial breaks from `obs_cut.avs` only and keep `obs_jlscp.txt` and `obs_logoframe.txt` as raw output for diagnosis. The one other thing it reads is the recording's last frame, from the last line of `obs_chapterexe.txt`, to know where a part cut at the end stops.
 
 ## 4. Settings that change the outcome
 

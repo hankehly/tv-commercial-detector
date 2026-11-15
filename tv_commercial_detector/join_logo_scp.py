@@ -17,6 +17,7 @@ and scene changes chapter_exe found, ends with the recording's last frame::
 
 import re
 from pathlib import Path
+from typing import NamedTuple
 
 from tv_commercial_detector.detectors import DetectorError, Recording
 from tv_commercial_detector.external_tool import OutputError, ToolOutput
@@ -33,6 +34,13 @@ TRIM = re.compile(r"Trim\((\d+),(\d+)\)")
 
 LAST_FRAME = re.compile(r"# SCPos:(\d+) \d+")
 """The chapters file's last line: the recording's last frame, twice."""
+
+
+class KeptPart(NamedTuple):
+    """A part of a recording join_logo_scp keeps, both frames included."""
+
+    first: int
+    last: int
 
 
 class JoinLogoScpAdapter:
@@ -157,14 +165,14 @@ class JoinLogoScpAdapter:
         """
         kept = _kept_parts(output_folder / CUT_FILE_NAME)
         last_frame = _last_frame(output_folder / CHAPTERS_FILE_NAME)
-        if kept[-1][1] > last_frame:
+        if kept[-1].last > last_frame:
             raise OutputError(
-                f"{CUT_FILE_NAME} keeps frames up to {kept[-1][1]}, past the "
+                f"{CUT_FILE_NAME} keeps frames up to {kept[-1].last}, past the "
                 f"recording's last frame, {last_frame}"
             )
         # Each commercial break as its first frame and the first frame after it.
-        starts = [0, *(last + 1 for _, last in kept)]
-        ends = [*(first for first, _ in kept), last_frame + 1]
+        starts = [0, *(part.last + 1 for part in kept)]
+        ends = [*(part.first for part in kept), last_frame + 1]
         return ToolOutput(
             tuple(
                 (start, end)
@@ -174,7 +182,7 @@ class JoinLogoScpAdapter:
         )
 
 
-def _kept_parts(path: Path) -> list[tuple[int, int]]:
+def _kept_parts(path: Path) -> list[KeptPart]:
     """Read the parts of a recording join_logo_scp keeps from its cut list.
 
     Parameters
@@ -184,9 +192,9 @@ def _kept_parts(path: Path) -> list[tuple[int, int]]:
 
     Returns
     -------
-    list[tuple[int, int]]
-        Each kept part's first and last frames, counted from 0, in order. There
-        is at least one.
+    list[KeptPart]
+        The kept parts in order, their frames counted from 0. There is at
+        least one.
 
     Raises
     ------
@@ -204,7 +212,7 @@ def _kept_parts(path: Path) -> list[tuple[int, int]]:
         raise OutputError(
             f"{path.name} has {len(lines)} lines, not the one line join_logo_scp writes"
         )
-    kept: list[tuple[int, int]] = []
+    kept: list[KeptPart] = []
     for number, part in enumerate(lines[0].split(" ++ "), start=1):
         trim = TRIM.fullmatch(part)
         if trim is None:
@@ -216,12 +224,12 @@ def _kept_parts(path: Path) -> list[tuple[int, int]]:
             raise OutputError(
                 f"part {number} of {path.name} ends before it starts: {part!r}"
             )
-        if kept and first <= kept[-1][1]:
+        if kept and first <= kept[-1].last:
             raise OutputError(
                 f"part {number} of {path.name} starts before part {number - 1} "
                 f"has ended: {part!r}"
             )
-        kept.append((first, last))
+        kept.append(KeptPart(first, last))
     return kept
 
 
