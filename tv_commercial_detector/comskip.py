@@ -40,6 +40,21 @@ class ComskipAdapter:
     can't open the recording, is an error.
     """
 
+    def other_inputs(self, recording: Recording) -> dict[str, str]:
+        """Return nothing: Comskip is given only the recording.
+
+        Parameters
+        ----------
+        recording : Recording
+            The recording to analyze.
+
+        Returns
+        -------
+        dict[str, str]
+            No other inputs.
+        """
+        return {}
+
     def arguments(self, recording: Recording, output_folder: Path) -> list[str]:
         """Return Comskip's arguments: where to write its output, then the recording.
 

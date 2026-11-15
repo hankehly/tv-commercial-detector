@@ -12,6 +12,7 @@ from tv_commercial_detector.comskip import ComskipAdapter
 from tv_commercial_detector.detectors import Candidate, LookAheadDetector
 from tv_commercial_detector.external_tool import ExternalTool
 from tv_commercial_detector.frame_sampler import sample_corner
+from tv_commercial_detector.join_logo_scp import JoinLogoScpAdapter
 from tv_commercial_detector.labels import channel_problem
 from tv_commercial_detector.logo_file import write_logo_file
 from tv_commercial_detector.logo_maker import (
@@ -211,7 +212,8 @@ def look_ahead_detectors(data_folder: Path, rerun: bool) -> list[LookAheadDetect
     Parameters
     ----------
     data_folder : Path
-        The data folder, where tools' output is saved.
+        The data folder, which holds the logo files and where tools' output
+        is saved.
     rerun : bool
         Whether tools analyze every recording afresh instead of reusing their
         saved output.
@@ -219,8 +221,8 @@ def look_ahead_detectors(data_folder: Path, rerun: bool) -> list[LookAheadDetect
     Returns
     -------
     list[LookAheadDetector]
-        Comskip, run with the command its setting names. The join_logo_scp
-        adapter is still to come.
+        Comskip and join_logo_scp, each run with the command its setting
+        names.
     """
     return [
         ExternalTool(
@@ -229,7 +231,14 @@ def look_ahead_detectors(data_folder: Path, rerun: bool) -> list[LookAheadDetect
             adapter=ComskipAdapter(),
             data_folder=data_folder,
             rerun=rerun,
-        )
+        ),
+        ExternalTool(
+            name="join_logo_scp",
+            command=settings.join_logo_scp_command(),
+            adapter=JoinLogoScpAdapter(data_folder),
+            data_folder=data_folder,
+            rerun=rerun,
+        ),
     ]
 
 

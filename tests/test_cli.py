@@ -1,6 +1,7 @@
 """Tests for the command-line entry point and its settings."""
 
 import hashlib
+import os
 from pathlib import Path
 
 import pytest
@@ -30,9 +31,10 @@ def test_data_folder_defaults_to_data_at_the_repository_root(
 
 
 @pytest.mark.parametrize("value", [None, ""])
-def test_tool_commands_default_to_comskip_and_jlse_on_the_path(
+def test_tool_commands_default_to_comskip_on_the_path_and_the_repositorys_jlse_docker(
     monkeypatch: pytest.MonkeyPatch, value: str | None
 ) -> None:
+    # Plain jlse can't be given a logo file, so it can't be the default.
     for variable in (COMSKIP_COMMAND_VARIABLE, JOIN_LOGO_SCP_COMMAND_VARIABLE):
         if value is None:
             monkeypatch.delenv(variable, raising=False)
@@ -40,7 +42,10 @@ def test_tool_commands_default_to_comskip_and_jlse_on_the_path(
             monkeypatch.setenv(variable, value)
 
     assert comskip_command() == ["comskip"]
-    assert join_logo_scp_command() == ["jlse"]
+    [jlse_docker] = join_logo_scp_command()
+    repository_root = Path(__file__).parents[1]
+    assert Path(jlse_docker) == repository_root / "tools" / "jlse-docker"
+    assert os.access(jlse_docker, os.X_OK)
 
 
 def test_tool_commands_are_read_from_their_settings_as_shell_words(

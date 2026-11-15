@@ -36,8 +36,9 @@ STDERR_FILE_NAME = "stderr.log"
 SOURCE_FILE_NAME = "source.json"
 """The file, among a recording's saved output, naming what the output came from.
 
-It holds the recording's fingerprint and the tool's command, and nothing that
-depends on where the data folder is, so saved output moves with the recordings.
+It holds the recording's fingerprint, the tool's command and whatever else the
+adapter says the tool was given, and nothing that depends on where the data
+folder is, so saved output moves with the recordings.
 """
 
 
@@ -69,6 +70,33 @@ class ToolAdapter(Protocol):
     code, as Comskip exits with 1 when it finds no commercial breaks, names
     those codes too.
     """
+
+    def other_inputs(self, recording: Recording) -> dict[str, str]:
+        """Name what the tool is given besides the recording and its command.
+
+        Saved output is reused only while these are unchanged, as well as the
+        recording's fingerprint and the tool's command. Most tools are given
+        nothing else.
+
+        Parameters
+        ----------
+        recording : Recording
+            The recording to analyze.
+
+        Returns
+        -------
+        dict[str, str]
+            Each other input by a name for it, such as the name of a
+            channel's logo file. Nothing in it may depend on where the data
+            folder is.
+
+        Raises
+        ------
+        DetectorError
+            If the tool can't be run on this recording, for example because a
+            file it needs is missing.
+        """
+        ...
 
     def arguments(self, recording: Recording, output_folder: Path) -> list[str]:
         """Return the arguments that follow the tool's command.
@@ -182,15 +210,15 @@ class ExternalTool:
         Raises
         ------
         DetectorError
-            If the tool can't be called on the recording, its command is
-            missing or exits with an error, or its output can't be read or
-            turned into seconds. Output from a command that exited with an
-            error isn't reused, so the next run tries again; output that exited
-            cleanly is reused even if it can't be read, so a fixed adapter can
-            read it again without rerunning the tool. Output after a non-zero
-            exit code the adapter accepts is reused only once it has been read,
-            since a wrapper that couldn't start the tool may exit with the
-            same code.
+            If the tool can't be called on the recording, even when output for
+            it is saved, its command is missing or exits with an error, or its
+            output can't be read or turned into seconds. Output from a command
+            that exited with an error isn't reused, so the next run tries
+            again; output that exited cleanly is reused even if it can't be
+            read, so a fixed adapter can read it again without rerunning the
+            tool. Output after a non-zero exit code the adapter accepts is
+            reused only once it has been read, since a wrapper that couldn't
+            start the tool may exit with the same code.
         """
         # The tool runs inside its output folder, so it is given absolute
         # paths: ones relative to where the benchmark started would point
@@ -199,7 +227,11 @@ class ExternalTool:
         folder = (
             self.data_folder / TOOL_OUTPUT_FOLDER / self.name / recording.path.stem
         ).absolute()
-        source = {"fingerprint": recording.fingerprint, "command": self.command}
+        source = {
+            **self.adapter.other_inputs(recording),
+            "fingerprint": recording.fingerprint,
+            "command": self.command,
+        }
         accepted_exit = None
         if not self.rerun and _saved_source(folder) == source:
             logger.info(f"{self.name}: reusing saved output for {recording.path.name}")
@@ -338,8 +370,8 @@ def _saved_source(folder: Path) -> dict | None:
     Returns
     -------
     dict | None
-        The fingerprint and command the output came from, or ``None`` if
-        nothing usable is saved there.
+        The fingerprint, command and other inputs the output came from, or
+        ``None`` if nothing usable is saved there.
     """
     try:
         return json.loads((folder / SOURCE_FILE_NAME).read_text())
@@ -355,7 +387,7 @@ def _save_source(folder: Path, source: dict) -> None:
     folder : Path
         The recording's folder of saved output for one tool.
     source : dict
-        The fingerprint and command the output came from.
+        The fingerprint, command and other inputs the output came from.
     """
     (folder / SOURCE_FILE_NAME).write_text(json.dumps(source, indent=2) + "\n")
 

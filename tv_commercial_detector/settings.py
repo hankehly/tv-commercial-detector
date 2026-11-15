@@ -53,15 +53,22 @@ def comskip_command() -> list[str]:
 def join_logo_scp_command() -> list[str]:
     """Return the command that runs join_logo_scp's pipeline, before its arguments.
 
+    It is called as ``COMMAND RECORDING LOGO`` and writes the pipeline's
+    results to its working folder.
+
     Returns
     -------
     list[str]
         ``TV_COMMERCIAL_DETECTOR_JOIN_LOGO_SCP_COMMAND`` split into words as a
-        shell would, or ``jlse`` (the command from the JoinLogoScpTrialSetLinux
-        setup) on the PATH when it is unset or empty. On macOS this is
-        typically a wrapper that runs that setup in Docker.
+        shell would, or the repository's ``tools/jlse-docker``, which runs the
+        JoinLogoScpTrialSetLinux setup in Docker, when it is unset or empty.
+        That setup's own ``jlse`` command can't be the default: it can't be
+        given a logo file.
     """
-    return _command(JOIN_LOGO_SCP_COMMAND_VARIABLE, "jlse")
+    return _command(
+        JOIN_LOGO_SCP_COMMAND_VARIABLE,
+        str(REPOSITORY_ROOT / "tools" / "jlse-docker"),
+    )
 
 
 def _command(variable: str, default: str) -> list[str]:
