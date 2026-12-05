@@ -13,26 +13,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from stand_in_docker import install_stand_in_docker
 
 JLSE_DOCKER = Path(__file__).parents[1] / "tools" / "jlse-docker"
-
-STAND_IN_DOCKER = """\
-#!/usr/bin/env bash
-# Says every image is built. docker run copies the files in $JLSE_OUTPUTS to
-# the folder shared as jlse's result folder, and exits with $JLSE_EXIT.
-if [[ $1 == image ]]; then
-  exit 0
-fi
-for argument in "$@"; do
-  case $argument in
-    *:/join_logo_scp_trial/result/recording) results=${argument%:*} ;;
-  esac
-done
-shopt -s nullglob
-outputs=("$JLSE_OUTPUTS"/*)
-[[ ${#outputs[@]} -eq 0 ]] || cp "${outputs[@]}" "$results"
-exit "$JLSE_EXIT"
-"""
 
 # What each step writes when it finishes. chapter_exe lists the silences and
 # scene changes it found, then the last frame on a line of its own.
@@ -100,9 +83,7 @@ class StandInDocker:
 @pytest.fixture
 def docker(tmp_path: Path) -> StandInDocker:
     """Return the stand-in ``docker``, in its own folder."""
-    command = tmp_path / "docker"
-    command.write_text(STAND_IN_DOCKER)
-    command.chmod(0o755)
+    install_stand_in_docker(tmp_path)
     return StandInDocker(tmp_path)
 
 

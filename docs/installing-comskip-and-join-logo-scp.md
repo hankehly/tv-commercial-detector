@@ -30,12 +30,13 @@ From the repository root:
    docker build --platform linux/amd64 --tag tv-commercial-detector/join_logo_scp tools/join_logo_scp
    ```
 
-3. Point the benchmark at the two commands, for example in your shell profile. Use full paths, so they work from any folder:
+3. Point the benchmark at Comskip's command, for example in your shell profile. Use a full path, so it works from any folder:
 
    ```bash
    export TV_COMMERCIAL_DETECTOR_COMSKIP_COMMAND="$HOME/Projects/tv-commercial-detector/tools/comskip-docker"
-   export TV_COMMERCIAL_DETECTOR_JOIN_LOGO_SCP_COMMAND="$HOME/Projects/tv-commercial-detector/tools/jlse-docker"
    ```
+
+   join_logo_scp needs no setting: the benchmark runs this repository's `tools/jlse-docker` unless `TV_COMMERCIAL_DETECTOR_JOIN_LOGO_SCP_COMMAND` names another command. Whatever it names is called the same way, as `COMMAND RECORDING LOGO`, and must write jlse's results to the current folder. The setup's own `jlse` won't do: it can't be given a logo file.
 
 Docker Desktop must be running whenever the benchmark runs a tool. The version of each tool is fixed in its Dockerfile; to change it, edit the Dockerfile and build again with the same command.
 
@@ -62,6 +63,16 @@ Comskip's exit code says whether it found anything, so a successful run doesn't 
 
 On Windows, 0 and 1 are the other way round. The benchmark's Comskip adapter ([#24](https://github.com/hankehly/tv-commercial-detector/issues/24)) accepts 0 and 1, and then reads the `.txt` file. Any other exit code is an error. After exit code 1, the `.txt` file is kept for later runs only if it can be read, since `comskip-docker` also exits with 1 when Docker isn't running; otherwise the run is recorded as an error and tried again next time.
 
+How the benchmark's join_logo_scp adapter ([#25](https://github.com/hankehly/tv-commercial-detector/issues/25)) uses `jlse-docker`:
+
+| What | How |
+|---|---|
+| Logo file | The one for the recording's channel, as written in its label file: `logos/<channel>.lgd` in the data folder. A channel without one is an error for that recording |
+| What it reads | `obs_cut.avs`, the frames join_logo_scp keeps. The frames it cuts are its commercial breaks, including any before the first kept frame and after the last. Where the recording ends comes from the last line of `obs_chapterexe.txt` |
+| Exit code | Only 0 is a result. Anything else is an error for that recording, and is tried again on the next run |
+| A recording it keeps nothing of | An error. join_logo_scp writes a blank `obs_cut.avs`, jlse stops on it, and `jlse-docker` exits with 1. Seen on 30 seconds taken from inside a commercial break; a whole recording always has program in it |
+| Saved results | Used again while the recording, the command and the logo file's name are unchanged. After remaking a logo file under the same name, run the benchmark with `--rerun` |
+
 ## Check that it works
 
 Run each command from an empty folder, since both write their results there, giving the full path of a recording in the data folder:
@@ -69,7 +80,7 @@ Run each command from an empty folder, since both write their results there, giv
 | Run | You should see |
 |---|---|
 | `"$TV_COMMERCIAL_DETECTOR_COMSKIP_COMMAND" --output="$PWD" RECORDING` | A file named after the recording, ending `.txt`, whose first line starts `FILE PROCESSING COMPLETE`, and exit code 0 or 1 (see above) |
-| `"$TV_COMMERCIAL_DETECTOR_JOIN_LOGO_SCP_COMMAND" RECORDING LOGO` | Without a real logo file, the run stops at logoframe with `logoframe wrote no obs_logoframe.txt`. With one (see [Making a logo file](making-logo-files.md)), it ends with `obs_cut.avs` and exit code 0 |
+| `"$HOME/Projects/tv-commercial-detector/tools/jlse-docker" RECORDING LOGO` | Without a real logo file, the run stops at logoframe with `logoframe wrote no obs_logoframe.txt`. With one (see [Making a logo file](making-logo-files.md)), it ends with `obs_cut.avs` and exit code 0 |
 
 How long the tools took on the 89-minute pilot recording `2026-11-01_17-01-22.mp4`:
 

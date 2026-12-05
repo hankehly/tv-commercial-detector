@@ -61,6 +61,21 @@ class StandInAdapter:
     def __init__(self, accepted_exit_codes: frozenset[int] = frozenset()) -> None:
         self.accepted_exit_codes = accepted_exit_codes
 
+    def other_inputs(self, recording: Recording) -> dict[str, str]:
+        """Return nothing: the stand-in is given only the recording.
+
+        Parameters
+        ----------
+        recording : Recording
+            The recording to analyze.
+
+        Returns
+        -------
+        dict[str, str]
+            No other inputs.
+        """
+        return {}
+
     def arguments(self, recording: Recording, output_folder: Path) -> list[str]:
         """Return the stand-in's arguments: the recording, then the output folder.
 
