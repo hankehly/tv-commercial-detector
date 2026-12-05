@@ -15,27 +15,27 @@ A single advertising spot from an advertiser other than the channel, usually 15 
 _Avoid_: ad, advert, CM, spot
 
 **Commercial break**:
-A continuous run of commercials, from the first picture of its first commercial to the first picture after its last one. What the channel itself airs (a promo, sponsor credit, station ID, next-episode preview or coming-up-next card) belongs to it only when it sits between two of the run's commercials; before the first commercial or after the last one it is program.
+A continuous run of commercials, from the first picture of its first commercial to the first picture after its last one. Nothing else belongs to it: when the channel airs something of its own between two commercials (a promo, sponsor credit or station ID), one commercial break ends before it and the next starts after it.
 _Avoid_: break, ad break, CM break, non-program
 
 **Promo**:
-A spot in which the channel advertises itself: its other programs (番宣), events, campaigns or films. Counts as program, unless it sits between two commercials.
+A spot in which the channel advertises itself: its other programs (番宣), events, campaigns or films. Counts as program, wherever it sits.
 _Avoid_: trailer, teaser
 
 **Station ID**:
-A short channel identification or jingle. Counts as program, unless it sits between two commercials.
+A short channel identification or jingle. Counts as program, wherever it sits.
 _Avoid_: ident, bumper
 
 **Sponsor credit**:
-A card naming a program's sponsors (提供クレジット, "この番組は…の提供でお送りします"). Counts as program, whether it fills the screen or is laid over the program, unless it sits between two commercials.
+A card naming a program's sponsors (提供クレジット, "この番組は…の提供でお送りします"). Counts as program, whether it fills the screen or is laid over the program.
 _Avoid_: sponsor card, billboard
 
 **Next-episode preview**:
-A short look at the program's next episode (次回予告), shown after the program has ended. Counts as program, unless it sits between two commercials.
+A short look at the program's next episode (次回予告), shown after the program has ended. Counts as program, wherever it sits.
 _Avoid_: trailer
 
 **Coming-up-next card**:
-A short card announcing the program that starts next (「このあとは」). Counts as program, unless it sits between two commercials.
+A short card announcing the program that starts next (「このあとは」). Counts as program, wherever it sits.
 
 **In-program advertising**:
 Advertising that is part of the program itself, such as a segment marked「PR」 or product placement. Counts as program.
