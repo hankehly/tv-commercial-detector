@@ -201,6 +201,17 @@ try {
   }
   loaded = await load(tbs + 'commercial_breaks = [{ start = "03:00:00", end = "03:01:27.7" }]\n');
   check('a label file ending exactly at the end of the recording loads as written', loaded.toml.includes('{ start = "03:00:00.0", end = "03:01:27.7" }') && (await evaluate(`labelPage.findProblems().length`)) === 0, loaded.said);
+  // Restoring a backup: Undo must not bring back what was marked before it.
+  const backup = await evaluate(`JSON.stringify({ store: 'tvcd-label-pilot-v1', saved: 'the check', state: labelPage.state() })`);
+  const restored = await evaluate(`labelPage.toml()`);
+  await goto(200000); await key('s', 'KeyS');
+  check('there is something to undo before restoring', !(await evaluate(`document.getElementById('btn-undo').disabled`)) && (await evaluate(`labelPage.toml()`)) === restored && (await evaluate(`labelPage.findProblems().length`)) === 1);
+  await evaluate(`labelPage.restoreBackup(${JSON.stringify(backup)})`);
+  await sleep(1500);
+  check('restoring a backup brings its commercial breaks back', (await evaluate(`labelPage.toml()`)) === restored && (await evaluate(`labelPage.findProblems().length`)) === 0, await evaluate(`document.getElementById('say').textContent`));
+  check('nothing is left to undo after restoring', await evaluate(`document.getElementById('btn-undo').disabled`));
+  await key('z', 'KeyZ', { modifiers: 4 });
+  check('⌘Z after restoring changes nothing', (await evaluate(`labelPage.toml()`)) === restored && (await evaluate(`labelPage.findProblems().length`)) === 0);
   check('the 3 h recording opens', Math.abs(await evaluate(`document.getElementById('video').duration`) - 10887.676) < 0.05);
   const far = await goto(300000);
   check('picture 300000 of the 3 h recording shows at the right time', far != null && Math.abs(far - 300000 / FPS) < 0.002, far);

@@ -991,6 +991,8 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
     if (!data || data.store !== STORE || !data.state) return say('That isn\'t a backup from this page.', 'bad');
     if (!confirm('Replace everything on this page (every recording) with the backup from ' + (data.saved || 'an unknown time') + '?')) return;
     state = adopt(data.state);
+    // Undo must not reach back past the restore and put earlier commercial breaks over the backup's.
+    for (const file of Object.keys(history)) delete history[file];
     persist();
     openRec(RECS.find(r => r.file === state.current));
     say('Backup restored.', 'ok');
@@ -1102,7 +1104,7 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
   window.addEventListener('beforeunload', () => { st.pos = curFrame(); persist(); });
 
   // For checking the page from a test: nothing here is used by the page itself.
-  window.labelPage = { state: () => state, rec: () => rec, seekFrame, curFrame, markStart, markEnd, markToEnd, undo, toml, importToml, summaryText, findProblems, openRec, RECS };
+  window.labelPage = { state: () => state, rec: () => rec, seekFrame, curFrame, markStart, markEnd, markToEnd, undo, toml, importToml, restoreBackup, summaryText, findProblems, openRec, RECS };
 
   $('opt-sound').checked = state.sound;
   $('opt-follow').checked = state.follow;
