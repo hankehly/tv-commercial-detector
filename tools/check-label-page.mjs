@@ -166,9 +166,14 @@ try {
   check('the label file downloads', existsSync(file) && readFileSync(file, 'utf8') === toml);
 
   // Saved between visits, and a label file loads back to the same thing.
+  // Work saved for a recording that isn't on the page this time must not be thrown away.
+  await evaluate(`labelPage.state().recs['unplugged.mp4'] = { channel: 'TBS', breaks: [{ id: 1, start: 300, end: 900 }], nextId: 2, logo: 'Yes', notes: 'kept', spentMs: 60000, finished: true, pos: 0 }`);
   await send('Page.reload'); await sleep(300);
   for (let i = 0; i < 100 && !(await evaluate(`!!window.labelPage && document.getElementById('video').readyState >= 1`).catch(() => false)); i++) await sleep(100);
   check('work survives a reload', (await evaluate(`labelPage.toml()`)) === toml);
+  const kept = await evaluate(`JSON.stringify((JSON.parse(localStorage.getItem('tvcd-label-pilot-v1')).recs || {})['unplugged.mp4'] || null)`);
+  check('work saved for a recording missing from the page is kept', kept === JSON.stringify({ channel: 'TBS', breaks: [{ id: 1, start: 300, end: 900 }], nextId: 2, logo: 'Yes', notes: 'kept', spentMs: 60000, finished: true, pos: 0 }), kept);
+  check('a recording missing from the page is not shown', (await evaluate(`document.querySelectorAll('#recs .rec').length`)) === 6);
   await sleep(500);
   check('the place in the video survives a reload', (await evaluate(`labelPage.curFrame()`)) === 33338, await evaluate(`labelPage.curFrame()`));
   await evaluate(`labelPage.importToml(${JSON.stringify(toml)})`);

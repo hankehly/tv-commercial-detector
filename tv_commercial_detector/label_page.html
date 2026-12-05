@@ -359,8 +359,10 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
   const blank = rec => ({ channel: rec.channel, breaks: [], nextId: 1, logo: '', notes: '', spentMs: 0, finished: false, pos: 0 });
   function adopt(saved) {
     const s = saved && typeof saved === 'object' ? saved : {};
-    const recs = {};
-    for (const r of RECS) recs[r.file] = Object.assign(blank(r), s.recs && s.recs[r.file]);
+    // Work saved for a recording that isn't on the page this time (its drive unplugged when the
+    // page was prepared, say) is kept as it is, so it is there again when the recording is.
+    const recs = { ...(s.recs && typeof s.recs === 'object' ? s.recs : {}) };
+    for (const r of RECS) recs[r.file] = Object.assign(blank(r), recs[r.file]);
     return {
       current: RECS.some(r => r.file === s.current) ? s.current : RECS.slice().sort((a, b) => a.length - b.length)[0].file,
       speed: SPEEDS.includes(s.speed) ? s.speed : 1,
