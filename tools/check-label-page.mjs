@@ -176,6 +176,21 @@ try {
   await evaluate(`labelPage.importToml('recording = "a24b31a34ad5c13200e232abee93f71390f1b71d468464719e85f26221ed91fd"\\nchannel = "TBS"\\ncommercial_breaks = [\\n  { start = "00:12:03.2", end = "00:15:03" },\\n]\\n')`);
   await sleep(1500);
   check('a label file for another recording opens that recording', (await evaluate(`labelPage.rec().file`)) === '2026-11-01_10-56-55.mp4' && (await evaluate(`labelPage.toml()`)).includes('{ start = "00:12:03.2", end = "00:15:03.0" }'));
+  const tbs = 'recording = "a24b31a34ad5c13200e232abee93f71390f1b71d468464719e85f26221ed91fd"\nchannel = "TBS"\n';
+  const load = async text => { await evaluate(`labelPage.importToml(${JSON.stringify(text)})`); return { toml: await evaluate(`labelPage.toml()`), said: await evaluate(`document.getElementById('say').textContent`) }; };
+  let loaded = await load(tbs + 'commercial_breaks = [\n  # { start = "00:01:00", end = "00:02:00" },\n  { end = "00:20:00", start = "00:18:00.5" }, # swapped order\n]\n');
+  check('a label file with comments and end before start loads as written', loaded.toml.includes('commercial_breaks = [\n  { start = "00:18:00.5", end = "00:20:00.0" },\n]'), loaded.said);
+  const before = loaded.toml;
+  for (const [what, text] of [
+    ['an array of tables', tbs + '[[commercial_breaks]]\nstart = "00:01:00"\nend = "00:02:00"\n'],
+    ['an unknown field', tbs + 'commercial_break = []\n'],
+    ['a time that can\'t be read', tbs + 'commercial_breaks = [{ start = "12:03", end = "00:15:00" }]\n'],
+    ['a break with no end', tbs + 'commercial_breaks = [{ start = "00:12:03" }]\n'],
+    ['another recording\'s fingerprint', 'recording = "' + 'f'.repeat(64) + '"\nchannel = "TBS"\n'],
+  ]) {
+    loaded = await load(text);
+    check(`a label file with ${what} changes nothing`, loaded.toml === before && loaded.said.endsWith('Nothing was changed.'), loaded.said);
+  }
   check('the 3 h recording opens', Math.abs(await evaluate(`document.getElementById('video').duration`) - 10887.676) < 0.05);
   const far = await goto(300000);
   check('picture 300000 of the 3 h recording shows at the right time', far != null && Math.abs(far - 300000 / FPS) < 0.002, far);

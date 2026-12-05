@@ -786,7 +786,7 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
       const img = document.createElement('img');
       img.loading = 'lazy';
       img.alt = '';
-      img.src = THUMB_DIR + rec.stem + '/' + String(i).padStart(4, '0') + '.jpg';
+      img.src = THUMB_DIR + encodeURIComponent(rec.stem) + '/' + String(i).padStart(4, '0') + '.jpg';
       b.append(img);
       row.append(b);
     }
@@ -847,7 +847,8 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
     renderDetails();
     renderStrip();
     renderBreaks();
-    video.src = REC_DIR + r.file;
+    // A name may hold #, ? or %, which mean something else in an address.
+    video.src = REC_DIR + encodeURIComponent(r.file);
     video.defaultPlaybackRate = state.speed;
     video.muted = !state.sound;
     document.title = (st.channel.trim() || r.stem) + ' · Label recordings';
@@ -888,17 +889,85 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
+  // Reads a label file: the part of TOML a label file uses, and nothing else. Anything it
+  // doesn't know is an error, so a file is never half-read.
+  function parseLabelFile(text) {
+    let i = 0;
+    const fail = what => { throw new Error(what); };
+    const skip = () => {
+      for (;;) {
+        const c = text[i];
+        if (c === '#') while (i < text.length && text[i] !== '\n') i++;
+        else if (c === ' ' || c === '\t' || c === '\n' || c === '\r') i++;
+        else return;
+      }
+    };
+    const shown = () => i < text.length ? JSON.stringify(text.slice(i, i + 16)) : 'the end of the file';
+    const eat = c => { skip(); if (text[i] !== c) fail(shown() + ' where ' + c + ' should be'); i++; skip(); };
+    const name = () => {
+      const m = /^[A-Za-z0-9_-]+/.exec(text.slice(i, i + 64));
+      if (!m) fail(shown() + ' where a field name should be');
+      i += m[0].length;
+      return m[0];
+    };
+    const string = () => {
+      const quote = text[i];
+      if (quote !== '"' && quote !== "'") fail(shown() + ' where a value in quotes should be');
+      if (text.startsWith(quote + quote + quote, i)) fail('a value in triple quotes');
+      let out = '';
+      for (i++; ; ) {
+        if (i >= text.length || text[i] === '\n') fail('a value with no closing quote');
+        const c = text[i++];
+        if (c === quote) return out;
+        if (c === '\\' && quote === '"') {
+          const escaped = text[i++];
+          if (escaped !== '"' && escaped !== '\\') fail('a \\' + escaped + ' inside a value');
+          out += escaped;
+        } else out += c;
+      }
+    };
+    const out = {};
+    for (skip(); i < text.length; skip()) {
+      const field = name();
+      if (field in out) fail('the field ' + field + ' twice');
+      eat('=');
+      if (field === 'recording' || field === 'channel') out[field] = string();
+      else if (field === 'commercial_breaks') {
+        out[field] = [];
+        eat('[');
+        while (text[i] !== ']') {
+          const one = {};
+          eat('{');
+          while (text[i] !== '}') {
+            const part = name();
+            if (part !== 'start' && part !== 'end') fail('the field ' + part + ' in a commercial break');
+            if (part in one) fail(part + ' twice in one commercial break');
+            eat('=');
+            one[part] = string();
+            skip();
+            if (text[i] === ',') { i++; skip(); } else if (text[i] !== '}') fail(shown() + ' where , or } should be');
+          }
+          eat('}');
+          if (!('start' in one) || !('end' in one)) fail('a commercial break without both a start and an end');
+          out[field].push(one);
+          if (text[i] === ',') { i++; skip(); } else if (text[i] !== ']') fail(shown() + ' where , or ] should be');
+        }
+        i++;
+      } else fail('the field ' + field + ', which a label file doesn\'t have');
+    }
+    return out;
+  }
+
   function importToml(text) {
-    const fp = (/^\s*recording\s*=\s*"([^"]*)"/m.exec(text) || [])[1];
-    const target = RECS.find(r => r.fp === fp);
-    if (!target) return say('That label file isn\'t for one of the recordings on this page (its fingerprint doesn\'t match).', 'bad');
-    const channel = (/^\s*channel\s*=\s*"([^"]*)"/m.exec(text) || [])[1];
+    let file;
+    try { file = parseLabelFile(text); }
+    catch (e) { return say('This page can\'t read that label file: it has ' + e.message + '. Nothing was changed.', 'bad'); }
+    const target = RECS.find(r => r.fp === file.recording);
+    if (!target) return say('That label file isn\'t for one of the recordings on this page (its fingerprint doesn\'t match). Nothing was changed.', 'bad');
     const found = [];
-    const re = /\{\s*start\s*=\s*"([^"]*)"\s*,\s*end\s*=\s*"([^"]*)"\s*\}/g;
-    let m, unread = 0;
-    while ((m = re.exec(text))) {
-      const s = parseTime(m[1]), e = parseTime(m[2]);
-      if (s == null || e == null) { unread++; continue; }
+    for (const [index, one] of (file.commercial_breaks || []).entries()) {
+      const s = parseTime(one.start), e = parseTime(one.end);
+      if (s == null || e == null) return say('Commercial break ' + (index + 1) + ' in that label file (' + one.start + ' to ' + one.end + ') has a time this page can\'t read. Nothing was changed.', 'bad');
       found.push(e >= target.lastTenth ? { start: frameOfTenths(s, target), end: null, toEnd: true } : { start: frameOfTenths(s, target), end: frameOfTenths(e, target) });
     }
     const have = state.recs[target.file].breaks.length;
@@ -906,10 +975,10 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
     if (target !== rec) openRec(target);
     change(() => {
       st.breaks = found.map(b => ({ id: st.nextId++, ...b }));
-      if (channel && !channelProblem(channel)) st.channel = channel;
+      if (file.channel && !channelProblem(file.channel)) st.channel = file.channel;
     });
     renderDetails();
-    say('Loaded ' + found.length + ' commercial break' + (found.length === 1 ? '' : 's') + ' for ' + target.file + (unread ? '; ' + unread + ' had times that couldn\'t be read and were left out' : '') + '.', unread ? 'bad' : 'ok');
+    say('Loaded ' + found.length + ' commercial break' + (found.length === 1 ? '' : 's') + ' for ' + target.file + '.', 'ok');
   }
   function restoreBackup(text) {
     let data;
