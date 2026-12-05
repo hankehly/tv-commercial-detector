@@ -186,11 +186,16 @@ try {
     ['an unknown field', tbs + 'commercial_break = []\n'],
     ['a time that can\'t be read', tbs + 'commercial_breaks = [{ start = "12:03", end = "00:15:00" }]\n'],
     ['a break with no end', tbs + 'commercial_breaks = [{ start = "00:12:03" }]\n'],
+    ['an end past the end of the recording', tbs + 'commercial_breaks = [{ start = "03:00:00", end = "03:01:27.8" }]\n'],
+    ['a start past the end of the recording', tbs + 'commercial_breaks = [{ start = "03:02:00", end = "03:01:27.7" }]\n'],
+    ['no channel', tbs.split('\n')[0] + '\ncommercial_breaks = []\n'],
     ['another recording\'s fingerprint', 'recording = "' + 'f'.repeat(64) + '"\nchannel = "TBS"\n'],
   ]) {
     loaded = await load(text);
     check(`a label file with ${what} changes nothing`, loaded.toml === before && loaded.said.endsWith('Nothing was changed.'), loaded.said);
   }
+  loaded = await load(tbs + 'commercial_breaks = [{ start = "03:00:00", end = "03:01:27.7" }]\n');
+  check('a label file ending exactly at the end of the recording loads as written', loaded.toml.includes('{ start = "03:00:00.0", end = "03:01:27.7" }') && (await evaluate(`labelPage.findProblems().length`)) === 0, loaded.said);
   check('the 3 h recording opens', Math.abs(await evaluate(`document.getElementById('video').duration`) - 10887.676) < 0.05);
   const far = await goto(300000);
   check('picture 300000 of the 3 h recording shows at the right time', far != null && Math.abs(far - 300000 / FPS) < 0.002, far);

@@ -964,18 +964,21 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
     catch (e) { return say('This page can\'t read that label file: it has ' + e.message + '. Nothing was changed.', 'bad'); }
     const target = RECS.find(r => r.fp === file.recording);
     if (!target) return say('That label file isn\'t for one of the recordings on this page (its fingerprint doesn\'t match). Nothing was changed.', 'bad');
+    if (!('channel' in file)) return say('That label file has no channel. Nothing was changed.', 'bad');
     const found = [];
     for (const [index, one] of (file.commercial_breaks || []).entries()) {
       const s = parseTime(one.start), e = parseTime(one.end);
       if (s == null || e == null) return say('Commercial break ' + (index + 1) + ' in that label file (' + one.start + ' to ' + one.end + ') has a time this page can\'t read. Nothing was changed.', 'bad');
-      found.push(e >= target.lastTenth ? { start: frameOfTenths(s, target), end: null, toEnd: true } : { start: frameOfTenths(s, target), end: frameOfTenths(e, target) });
+      // `validate` rejects a time past the end of the recording, so it isn't quietly pulled back here.
+      if (s > target.lastTenth || e > target.lastTenth) return say('Commercial break ' + (index + 1) + ' in that label file (' + one.start + ' to ' + one.end + ') runs past the end of the recording (' + fmtTenths(target.lastTenth) + '). Nothing was changed.', 'bad');
+      found.push(e === target.lastTenth ? { start: frameOfTenths(s, target), end: null, toEnd: true } : { start: frameOfTenths(s, target), end: frameOfTenths(e, target) });
     }
     const have = state.recs[target.file].breaks.length;
     if (have && !confirm('Replace the ' + have + ' commercial break' + (have === 1 ? '' : 's') + ' marked for ' + target.file + ' with the ' + found.length + ' in this file?')) return;
     if (target !== rec) openRec(target);
     change(() => {
       st.breaks = found.map(b => ({ id: st.nextId++, ...b }));
-      if (file.channel && !channelProblem(file.channel)) st.channel = file.channel;
+      st.channel = file.channel;
     });
     renderDetails();
     say('Loaded ' + found.length + ' commercial break' + (found.length === 1 ? '' : 's') + ' for ' + target.file + '.', 'ok');
