@@ -1,0 +1,1118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label recordings</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f5f5f2;
+  --surface: #ffffff;
+  --surface-2: #eeeeea;
+  --text: #1c1c1e;
+  --muted: #5c5f66;
+  --border: #dcdcd5;
+  --accent: #2b59c3;
+  --accent-text: #ffffff;
+  --program: #1d5bbf;
+  --program-soft: #e5edfa;
+  --cb: #b0441a;
+  --cb-soft: #fbebe2;
+  --cb-span: rgba(214, 96, 36, 0.55);
+  --cb-tint: rgba(224, 96, 32, 0.3);
+  --head: #d02f2f;
+  --ok: #1d7a4c;
+  --bad: #b3261e;
+  --bad-soft: #fbe9e7;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111113;
+    --surface: #1a1a1e;
+    --surface-2: #26262c;
+    --text: #ebebee;
+    --muted: #a2a5ac;
+    --border: #36363d;
+    --accent: #7fa3ff;
+    --accent-text: #0d1430;
+    --program: #8db5ff;
+    --program-soft: #1b2843;
+    --cb: #ffa27a;
+    --cb-soft: #3b2418;
+    --cb-span: rgba(255, 140, 80, 0.6);
+    --cb-tint: rgba(255, 130, 60, 0.3);
+    --head: #ff6b6b;
+    --ok: #63d69d;
+    --bad: #ff8a80;
+    --bad-soft: #3a1c1a;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Segoe UI", system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  display: flex;
+  flex-direction: column;
+}
+code, kbd, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
+kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 0.35em; background: var(--surface); color: var(--text); white-space: nowrap; }
+.muted { color: var(--muted); }
+[hidden] { display: none !important; }
+
+.top { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--border); flex: none; }
+.brand { font-weight: 700; font-size: 15px; white-space: nowrap; }
+.recs { display: flex; gap: 6px; flex: 1; overflow-x: auto; }
+.rec { font: inherit; font-size: 13px; text-align: left; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 4px 10px; cursor: pointer; white-space: nowrap; line-height: 1.3; }
+.rec:hover { border-color: var(--accent); }
+.rec[aria-current="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--program-soft); }
+.rec .l1 { font-weight: 600; }
+.rec .l2 { color: var(--muted); font-size: 12px; }
+.rec .done { color: var(--ok); font-weight: 700; }
+
+.app { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(430px, 42%); grid-template-rows: minmax(0, 1fr); }
+.left { overflow-y: auto; padding: 12px 16px 28px; min-width: 0; }
+.right { border-left: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+
+.player { position: relative; background: #000; border-radius: var(--radius); overflow: hidden; aspect-ratio: 16 / 9; width: min(100%, calc(54vh * 16 / 9)); margin: 0 auto; }
+.player video { width: 100%; height: 100%; display: block; background: #000; cursor: pointer; }
+.video-msg { position: absolute; left: 12px; right: 12px; bottom: 12px; background: rgba(0, 0, 0, 0.82); color: #fff; padding: 10px 12px; border-radius: 8px; }
+
+.status-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; margin: 10px 0 8px; }
+.here { font-weight: 600; padding: 3px 12px; border-radius: 999px; }
+.here.program { background: var(--program-soft); color: var(--program); }
+.here.cb { background: var(--cb-soft); color: var(--cb); }
+.clock { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.clock b { font-size: 18px; }
+
+.timeline { position: relative; height: 28px; background: var(--program-soft); border-radius: 6px; cursor: pointer; overflow: hidden; user-select: none; }
+.tl-break { position: absolute; top: 0; bottom: 0; background: var(--cb-span); min-width: 2px; }
+.tl-open { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--cb); }
+.tl-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--head); transform: translateX(-1px); pointer-events: none; }
+.tl-labels { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 2px; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 8px 0; }
+.group { display: inline-flex; gap: 4px; align-items: center; }
+.btn { font: inherit; font-size: 13px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 5px 10px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.btn.cb { background: var(--cb-soft); color: var(--cb); border-color: var(--cb); font-weight: 600; font-size: 14px; padding: 7px 14px; }
+.btn.tiny { padding: 1px 7px; font-size: 12px; border-radius: 6px; }
+.btn.link { border: 0; background: none; color: var(--accent); padding: 0 2px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.btn.link:hover { text-decoration: underline; }
+.btn.play { min-width: 5.5em; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { font: inherit; font-size: 13px; border: 0; background: var(--surface); color: var(--text); padding: 5px 9px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+.check { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+
+.marks { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 6px; }
+.say { min-height: 1.6em; margin: 4px 0 10px; font-size: 13px; }
+.say.bad { color: var(--bad); }
+.say.ok { color: var(--ok); }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; margin-top: 6px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; min-width: 0; }
+.card h3 { margin: 0 0 8px; font-size: 14px; }
+.field { margin: 0 0 10px; }
+.field > label, .field > .q { display: block; font-size: 13px; color: var(--muted); margin-bottom: 3px; }
+select, textarea, input[type=text] { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; }
+textarea { width: 100%; min-height: 56px; resize: vertical; }
+.radios { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+pre.toml { margin: 8px 0; padding: 8px 10px; background: var(--surface-2); border-radius: 8px; max-height: 190px; overflow: auto; font-size: 12px; white-space: pre; }
+.verdict { font-weight: 600; }
+.verdict.ok { color: var(--ok); }
+.verdict.bad { color: var(--bad); }
+ul.problems { margin: 4px 0 0; padding-left: 18px; color: var(--bad); font-size: 13px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+details.help { margin-top: 12px; }
+details.help summary { cursor: pointer; font-weight: 600; }
+details.help table { border-collapse: collapse; margin: 6px 0; }
+details.help td { padding: 2px 12px 2px 0; vertical-align: top; }
+details.help ol { margin: 6px 0; padding-left: 20px; }
+
+.pane-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 12px 4px; font-size: 13px; }
+.pane-head b { font-size: 14px; }
+.breaks { flex: none; max-height: 36%; overflow-y: auto; border-bottom: 1px solid var(--border); padding: 0 8px 6px; }
+table.bt { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.bt th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 2px 6px; position: sticky; top: 0; background: var(--surface); }
+table.bt td { padding: 2px 6px; border-top: 1px solid var(--border); white-space: nowrap; }
+table.bt tr.at td { background: var(--cb-soft); }
+table.bt tr.bad td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+table.bt td.acts { text-align: right; }
+.empty { color: var(--muted); padding: 6px; }
+.strip { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 14px; }
+.srow { display: grid; grid-template-columns: 3.4em repeat(6, minmax(0, 1fr)); gap: 3px; align-items: center; margin-bottom: 3px; }
+.srow .t { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--muted); text-align: right; padding-right: 4px; }
+.th { position: relative; padding: 0; border: 2px solid transparent; border-radius: 4px; background: #000; cursor: pointer; aspect-ratio: 16 / 9; overflow: hidden; display: block; width: 100%; }
+.th img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.th.in-break { border-color: var(--cb); }
+.th.in-break::after { content: ""; position: absolute; inset: 0; background: var(--cb-tint); }
+.th.open { border-color: var(--cb); border-style: dashed; }
+.th.now { outline: 3px solid var(--head); outline-offset: -1px; z-index: 1; }
+
+dialog { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); width: min(860px, 92vw); padding: 16px 18px; }
+dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+dialog h2 { margin: 0 0 8px; font-size: 17px; }
+dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; white-space: pre; }
+.warn { background: var(--bad-soft); color: var(--bad); padding: 6px 14px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Label recordings</div>
+  <nav class="recs" id="recs" aria-label="Recordings"></nav>
+  <button class="btn" id="btn-summary" type="button">Labeling notes…</button>
+</header>
+<div class="warn" id="store-warn" hidden>This browser isn't saving your work between visits. Download each label file before closing the page.</div>
+
+<div class="app">
+  <section class="left">
+    <div class="player">
+      <video id="video" preload="metadata" playsinline></video>
+      <div class="video-msg" id="video-msg" hidden></div>
+    </div>
+
+    <div class="status-row">
+      <span class="here program" id="here">Program</span>
+      <span class="clock"><b id="clock">00:00:00.0</b> <span class="muted" id="clock-frame"></span></span>
+    </div>
+
+    <div class="timeline" id="timeline" title="The whole recording. Click or drag to move.">
+      <div id="tl-breaks"></div>
+      <div class="tl-head" id="tl-head"></div>
+    </div>
+    <div class="tl-labels"><span>00:00:00</span><span id="tl-hover"></span><span id="tl-end"></span></div>
+
+    <div class="controls">
+      <span class="group">
+        <button class="btn" type="button" data-step="-10s" title="Shift + ←">−10 s</button>
+        <button class="btn" type="button" data-step="-1s" title="←">−1 s</button>
+        <button class="btn" type="button" data-step="-1f" title=",">−1 picture</button>
+        <button class="btn primary play" type="button" id="btn-play" title="Space">Play</button>
+        <button class="btn" type="button" data-step="+1f" title=".">+1 picture</button>
+        <button class="btn" type="button" data-step="+1s" title="→">+1 s</button>
+        <button class="btn" type="button" data-step="+10s" title="Shift + →">+10 s</button>
+      </span>
+      <span class="group">
+        <span class="muted">Speed</span>
+        <span class="seg" id="speeds"></span>
+      </span>
+      <label class="check"><input type="checkbox" id="opt-sound"> Sound</label>
+    </div>
+
+    <div class="marks">
+      <button class="btn cb" type="button" id="btn-start">Commercial break starts here <kbd>S</kbd></button>
+      <button class="btn cb" type="button" id="btn-end">Commercial break ends here <kbd>E</kbd></button>
+      <button class="btn" type="button" id="btn-to-end" title="For a commercial break still running when the recording stops">It runs to the end of the recording</button>
+      <button class="btn" type="button" id="btn-undo" disabled title="⌘Z">Undo</button>
+    </div>
+    <div class="say" id="say" role="status"></div>
+
+    <div class="cards">
+      <div class="card">
+        <h3>This recording</h3>
+        <div class="field">
+          <label for="channel">Channel</label>
+          <input type="text" id="channel" list="channels" placeholder="For example: TBS" autocomplete="off"><datalist id="channels"></datalist>
+        </div>
+        <div class="field">
+          <span class="q">Does the channel's logo disappear during commercial breaks?</span>
+          <div class="radios" id="logo">
+            <label><input type="radio" name="logo" value="Yes"> Yes</label>
+            <label><input type="radio" name="logo" value="Sometimes"> Sometimes</label>
+            <label><input type="radio" name="logo" value="No"> No</label>
+          </div>
+        </div>
+        <div class="field">
+          <label for="notes">What you noticed (optional)</label>
+          <textarea id="notes" placeholder="For example: the logo also disappears during the opening"></textarea>
+        </div>
+        <div class="field">
+          <span class="q">Time spent labeling this recording</span>
+          <div class="row"><b class="mono" id="spent">0:00</b> <span class="muted" id="spent-state"></span> <button class="btn tiny" type="button" id="btn-spent-reset">Reset</button></div>
+        </div>
+        <label class="check"><input type="checkbox" id="finished"> I've finished this recording</label>
+      </div>
+
+      <div class="card">
+        <h3>Label file</h3>
+        <div class="verdict" id="verdict"></div>
+        <ul class="problems" id="problems"></ul>
+        <pre class="toml" id="toml"></pre>
+        <div class="row">
+          <button class="btn primary" type="button" id="btn-download">Download label file</button>
+          <button class="btn" type="button" id="btn-copy">Copy</button>
+        </div>
+        <p class="muted" style="margin: 8px 0">Save it as <code id="save-as"></code>, then run <code>uv run tv-commercial-detector validate</code>.</p>
+        <div class="row">
+          <button class="btn tiny" type="button" id="btn-load">Load a label file or backup…</button>
+          <button class="btn tiny" type="button" id="btn-backup">Download a backup of everything</button>
+          <button class="btn tiny" type="button" id="btn-clear">Remove this recording's commercial breaks</button>
+          <input type="file" id="file" accept=".toml,.json" hidden>
+        </div>
+      </div>
+    </div>
+
+    <details class="help card" id="help">
+      <summary>How to label</summary>
+      <ol>
+        <li>Find a commercial break in the pictures on the right (one every 10 seconds) and click the picture just before it.</li>
+        <li>Play, then step one picture at a time until the <b>first picture of the commercial break</b> is showing. Press <kbd>S</kbd>.</li>
+        <li>Move to where the program comes back and stop on the <b>first picture of the program</b>. Press <kbd>E</kbd>.</li>
+        <li>To correct a mark, stop on the right picture within 10 seconds of it and press the same key again, or use <b>Start here</b> / <b>End here</b> on its row.</li>
+        <li>When the whole recording is done, tick <b>I've finished this recording</b> and download the label file.</li>
+      </ol>
+      <p><b>What counts as a commercial break:</b> everything around the main program — commercials, promos for other programs, sponsor credits (even laid over the program), station IDs, next-episode previews and coming-up-next cards. In-program advertising and shopping programs that fill a whole slot are program. Commercial breaks that touch are one commercial break.</p>
+      <table>
+        <tr><td><kbd>Space</kbd></td><td>Play or pause</td></tr>
+        <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>One picture back or forward</td></tr>
+        <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>One second back or forward (with <kbd>Shift</kbd>: 10 seconds)</td></tr>
+        <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Slower or faster</td></tr>
+        <tr><td><kbd>S</kbd> <kbd>E</kbd></td><td>The commercial break starts or ends on this picture</td></tr>
+        <tr><td><kbd>⌘Z</kbd></td><td>Undo the last change to the commercial breaks</td></tr>
+      </table>
+      <p class="muted">Your work is saved in this browser as you go. Times are written to the tenth of a second. Sound is silent above 4× speed.</p>
+    </details>
+  </section>
+
+  <aside class="right">
+    <div class="pane-head"><b id="breaks-title">Commercial breaks</b><span class="muted" id="breaks-total"></span></div>
+    <div class="breaks" id="breaks"></div>
+    <div class="pane-head"><b>One picture every 10 seconds</b>
+      <label class="check"><input type="checkbox" id="opt-follow"> Follow the video</label>
+    </div>
+    <div class="strip" id="strip"></div>
+  </aside>
+</div>
+
+<dialog id="summary">
+  <h2>Labeling notes</h2>
+  <p class="muted" style="margin: 0 0 8px">How long labeling took and whether each channel's logo disappears during commercial breaks, ready to paste into an issue. Built from what you've entered so far.</p>
+  <textarea id="summary-text" readonly></textarea>
+  <div class="row" style="margin-top: 10px; justify-content: flex-end">
+    <button class="btn primary" type="button" id="btn-summary-copy">Copy</button>
+    <button class="btn" type="button" id="btn-summary-close">Close</button>
+  </div>
+</dialog>
+
+<script src="recordings.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  // recordings.js is written next to this page by `tv-commercial-detector label-page`.
+  const DATA = window.LABEL_PAGE_DATA;
+  if (!DATA || !DATA.recordings.length) {
+    document.querySelector('.app').innerHTML = '<p style="padding: 24px">No recordings to label here. Run <code>uv run tv-commercial-detector label-page</code> and open the page it names.</p>';
+    return;
+  }
+  const REC_DIR = '../recordings/';
+  const THUMB_DIR = 'thumbs/';
+  const THUMB_EVERY = DATA.thumbEvery;   // seconds between pictures
+  const NEAR_SECONDS = 10;               // pressing S or E this close to a mark moves it
+  const SPEEDS = [0.5, 1, 2, 4, 8, 16];
+  const CHANNELS = DATA.channels;
+  const STORE = 'tvcd-label-pilot-v1';
+
+  const RECS = DATA.recordings.map(r => ({
+    ...r,
+    stem: r.file.replace(/\.[^.]+$/, ''),
+    // `validate` lets a commercial break end at the length rounded up to the next tenth.
+    lastTenth: Math.ceil(Math.round(r.length * 10 * 1e6) / 1e6),
+  }));
+
+  const $ = id => document.getElementById(id);
+  const video = $('video');
+  const pad = n => String(n).padStart(2, '0');
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+
+  // ---------- times ----------
+  const tenthsOfFrame = (n, r = rec) => Math.round(n / r.fps * 10);
+  const frameOfTenths = (t, r = rec) => Math.round(t / 10 * r.fps);
+  function fmtTenths(t) {
+    const h = Math.floor(t / 36000), m = Math.floor(t / 600) % 60, s = Math.floor(t / 10) % 60;
+    return pad(h) + ':' + pad(m) + ':' + pad(s) + '.' + (t % 10);
+  }
+  function fmtLength(t) {
+    const m = Math.floor(t / 600), s = Math.floor(t / 10) % 60;
+    return m + ':' + pad(s) + '.' + (t % 10);
+  }
+  function fmtSpent(ms) {
+    const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return (h ? h + ':' + pad(m) : String(m)) + ':' + pad(s % 60);
+  }
+  function parseTime(text) {
+    const m = /^(\d{1,2}):([0-5]\d):([0-5]\d)(?:\.(\d))?$/.exec(text.trim());
+    return m ? (+m[1] * 3600 + +m[2] * 60 + +m[3]) * 10 + +(m[4] || 0) : null;
+  }
+  const hoursText = seconds => (seconds / 3600).toFixed(1) + ' h';
+
+  // ---------- saved state ----------
+  const blank = rec => ({ channel: rec.channel, breaks: [], nextId: 1, logo: '', notes: '', spentMs: 0, finished: false, pos: 0 });
+  function adopt(saved) {
+    const s = saved && typeof saved === 'object' ? saved : {};
+    // Work saved for a recording that isn't on the page this time (its drive unplugged when the
+    // page was prepared, say) is kept as it is, so it is there again when the recording is.
+    const recs = { ...(s.recs && typeof s.recs === 'object' ? s.recs : {}) };
+    for (const r of RECS) recs[r.file] = Object.assign(blank(r), recs[r.file]);
+    return {
+      current: RECS.some(r => r.file === s.current) ? s.current : RECS.slice().sort((a, b) => a.length - b.length)[0].file,
+      speed: SPEEDS.includes(s.speed) ? s.speed : 1,
+      sound: s.sound !== false,
+      follow: s.follow !== false,
+      recs,
+    };
+  }
+  let state;
+  try { state = adopt(JSON.parse(localStorage.getItem(STORE))); } catch (e) { state = adopt(null); }
+  function persist() {
+    try { localStorage.setItem(STORE, JSON.stringify(state)); $('store-warn').hidden = true; }
+    catch (e) { $('store-warn').hidden = false; }
+  }
+
+  let rec = RECS.find(r => r.file === state.current);
+  let st = state.recs[rec.file];
+  const history = {};              // file -> earlier lists of commercial breaks, for Undo
+  const undoStack = () => (history[rec.file] = history[rec.file] || []);
+
+  // ---------- the commercial breaks ----------
+  const sorted = () => st.breaks.slice().sort((a, b) => a.start - b.start);
+  const isOpen = b => b.end == null && !b.toEnd;
+  const endFrame = b => b.toEnd ? rec.frames : b.end;
+  const endTenths = b => b.toEnd ? rec.lastTenth : (b.end == null ? null : tenthsOfFrame(b.end));
+
+  function channelProblem(channel) {
+    if (!channel.trim()) return 'Write the channel\'s name.';
+    if (channel !== channel.trim()) return 'The channel can\'t start or end with a space.';
+    if (/[\/\\"]/.test(channel)) return 'The channel can\'t contain / \\ or ".';
+    return null;
+  }
+
+  function findProblems() {
+    const out = [];
+    if (channelProblem(st.channel)) out.push({ id: null, text: channelProblem(st.channel) });
+    const list = sorted();
+    list.forEach((b, i) => {
+      const s = tenthsOfFrame(b.start), e = endTenths(b);
+      if (e == null) out.push({ id: b.id, text: 'Commercial break ' + (i + 1) + ' (starts ' + fmtTenths(s) + ') has no end yet.' });
+      else if (e <= s) out.push({ id: b.id, text: 'Commercial break ' + (i + 1) + ' ends at or before its start (' + fmtTenths(s) + ' to ' + fmtTenths(e) + ').' });
+      if (i > 0) {
+        const prev = list[i - 1];
+        const prevEnd = endTenths(prev) == null ? tenthsOfFrame(prev.start) : endTenths(prev);
+        if (s <= prevEnd) out.push({ id: b.id, text: 'Commercial breaks ' + i + ' and ' + (i + 1) + ' overlap or touch at ' + fmtTenths(s) + '. Touching ones are one commercial break: join them.' });
+      }
+    });
+    return out;
+  }
+
+  // Where picture n sits: in the program, in a finished commercial break, or after a start with no end yet.
+  function where(n) {
+    const list = sorted();
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (n < b.start) break;
+      if (isOpen(b)) {
+        if (i === list.length - 1 || n < list[i + 1].start) return { kind: 'open', number: i + 1, b };
+      } else if (n < endFrame(b)) return { kind: 'break', number: i + 1, b };
+    }
+    return { kind: 'program' };
+  }
+
+  function change(fn) {
+    undoStack().push(JSON.stringify({ breaks: st.breaks, nextId: st.nextId }));
+    if (undoStack().length > 100) undoStack().shift();
+    fn();
+    persist();
+    renderBreaks();
+  }
+  function undo() {
+    const last = undoStack().pop();
+    if (!last) return;
+    Object.assign(st, JSON.parse(last));
+    persist();
+    renderBreaks();
+    say('Undone.', 'ok');
+  }
+  const numberOf = b => sorted().findIndex(x => x.id === b.id) + 1;
+  const spanText = b => fmtTenths(tenthsOfFrame(b.start)) + ' to ' + fmtTenths(endTenths(b)) + ' (' + fmtLength(endTenths(b) - tenthsOfFrame(b.start)) + ')';
+
+  function markStart() {
+    const n = stop();
+    const near = st.breaks.filter(b => Math.abs(b.start - n) <= NEAR_SECONDS * rec.fps).sort((a, b) => Math.abs(a.start - n) - Math.abs(b.start - n))[0];
+    if (near) {
+      if (near.start === n) return say('Commercial break ' + numberOf(near) + ' already starts on this picture.');
+      if (!isOpen(near) && n >= endFrame(near)) return say('The start must come before the end.', 'bad');
+      change(() => { near.start = n; });
+      return say('Moved the start of commercial break ' + numberOf(near) + ' to ' + fmtTenths(tenthsOfFrame(n)) + '.', 'ok');
+    }
+    const open = st.breaks.find(isOpen);
+    if (open) return say('Commercial break ' + numberOf(open) + ' (starts ' + fmtTenths(tenthsOfFrame(open.start)) + ') has no end yet. Mark its end first, or delete it.', 'bad');
+    const at = where(n);
+    if (at.kind === 'break') return say('This picture is already inside commercial break ' + at.number + '.', 'bad');
+    let made;
+    change(() => { made = { id: st.nextId++, start: n, end: null }; st.breaks.push(made); });
+    say('Commercial break ' + numberOf(made) + ' starts at ' + fmtTenths(tenthsOfFrame(n)) + '. Now find its end and press E.', 'ok');
+  }
+
+  function markEnd() {
+    const n = stop();
+    const open = st.breaks.find(isOpen);
+    if (open) {
+      if (n <= open.start) return say('The end must come after the start (' + fmtTenths(tenthsOfFrame(open.start)) + ').', 'bad');
+      const next = sorted().find(b => b.start > open.start);
+      if (next && n > next.start) return say('That would run into commercial break ' + numberOf(next) + '.', 'bad');
+      change(() => { open.end = n; });
+      return say('Commercial break ' + numberOf(open) + ': ' + spanText(open) + '.', 'ok');
+    }
+    const near = st.breaks.filter(b => Math.abs(endFrame(b) - n) <= NEAR_SECONDS * rec.fps).sort((a, b) => Math.abs(endFrame(a) - n) - Math.abs(endFrame(b) - n))[0];
+    if (near) {
+      if (!near.toEnd && near.end === n) return say('Commercial break ' + numberOf(near) + ' already ends on this picture.');
+      if (n <= near.start) return say('The end must come after the start.', 'bad');
+      change(() => { near.end = n; near.toEnd = false; });
+      return say('Moved the end of commercial break ' + numberOf(near) + ': ' + spanText(near) + '.', 'ok');
+    }
+    say('No commercial break is waiting for an end. Press S on its first picture first.', 'bad');
+  }
+
+  function markToEnd() {
+    const open = st.breaks.find(isOpen);
+    if (!open) return say('Mark where the commercial break starts first.', 'bad');
+    if (sorted().some(b => b.start > open.start)) return say('Another commercial break starts after this one, so it can\'t run to the end.', 'bad');
+    change(() => { open.end = null; open.toEnd = true; });
+    say('Commercial break ' + numberOf(open) + ' runs to the end of the recording: ' + spanText(open) + '.', 'ok');
+  }
+
+  // ---------- the video ----------
+  let want = null;                 // the picture asked for while a move is under way
+  let spans = [];                  // stretches queued by "Check"
+  function curFrame() {
+    if (want != null) return want;
+    return clamp(Math.floor(video.currentTime * rec.fps + 1e-3), 0, rec.frames - 1);
+  }
+  // Aim at the middle of the picture's time on screen, so that picture is the one shown.
+  function seekFrame(n) {
+    n = clamp(Math.round(n), 0, rec.frames - 1);
+    spans = [];
+    if (!video.paused) video.pause();
+    want = n;
+    if (video.readyState >= 1) video.currentTime = (n + 0.5) / rec.fps;
+    renderClock(n);
+    return n;
+  }
+  // Pause on a whole picture and say which one.
+  function stop() { return seekFrame(curFrame()); }
+  function togglePlay() {
+    spans = [];
+    if (video.paused) { want = null; video.play().catch(() => {}); } else stop();
+  }
+  function step(what) {
+    const n = curFrame();
+    const by = { '-10s': -10 * rec.fps, '-1s': -rec.fps, '-1f': -1, '+1f': 1, '+1s': rec.fps, '+10s': 10 * rec.fps }[what];
+    seekFrame(Math.abs(by) === 1 ? n + by : Math.round(n + by));
+  }
+  function setSpeed(x) {
+    state.speed = x;
+    video.defaultPlaybackRate = x;
+    video.playbackRate = x;
+    persist();
+    renderSpeeds();
+  }
+  function playSpans(list) {
+    spans = list.map(([a, b]) => [Math.max(0, a), Math.min(rec.length, b)]);
+    startSpan();
+  }
+  function startSpan() {
+    want = null;
+    video.currentTime = spans[0][0];
+    video.play().catch(() => {});
+  }
+  function checkBreak(b) {
+    const list = [[b.start / rec.fps - 3, b.start / rec.fps + 2]];
+    if (!isOpen(b)) list.push([endFrame(b) / rec.fps - 3, endFrame(b) / rec.fps + 2]);
+    playSpans(list);
+  }
+
+  video.addEventListener('seeked', () => { want = null; renderClock(curFrame()); savePos(); });
+  video.addEventListener('pause', () => { $('btn-play').textContent = 'Play'; if (!video.seeking && !video.ended && want == null) stop(); });
+  video.addEventListener('play', () => { $('btn-play').textContent = 'Pause'; });
+  video.addEventListener('loadedmetadata', () => {
+    $('video-msg').hidden = true;
+    video.playbackRate = state.speed;
+    seekFrame(st.pos || 0);
+  });
+  video.addEventListener('error', () => {
+    $('video-msg').hidden = false;
+    $('video-msg').textContent = 'Can\'t open ' + rec.file + '. This page has to sit in the data folder\'s label-page folder, next to the recordings folder: run `uv run tv-commercial-detector label-page` again and open the page it names.';
+  });
+  video.addEventListener('click', togglePlay);
+
+  let posSavedAt = 0;
+  function savePos() {
+    st.pos = curFrame();
+    if (Date.now() - posSavedAt > 3000) { posSavedAt = Date.now(); persist(); }
+  }
+
+  // ---------- drawing ----------
+  let lastShown = -1, lastThumb = -1, lastWhere = '';
+  function renderClock(n) {
+    lastShown = n;
+    $('clock').textContent = fmtTenths(tenthsOfFrame(n));
+    $('clock-frame').textContent = 'picture ' + n.toLocaleString('en-US');
+    $('tl-head').style.left = (n / rec.frames * 100) + '%';
+    const at = where(n);
+    const key = at.kind + (at.number || '');
+    if (key !== lastWhere) {
+      lastWhere = key;
+      const here = $('here');
+      here.className = 'here ' + (at.kind === 'program' ? 'program' : 'cb');
+      here.textContent = at.kind === 'program' ? 'Program' : at.kind === 'break' ? 'Commercial break ' + at.number : 'Commercial break ' + at.number + ' — no end yet';
+      for (const tr of $('breaks').querySelectorAll('tr[data-id]')) {
+        const on = at.b && +tr.dataset.id === at.b.id;
+        tr.classList.toggle('at', !!on);
+        if (on) tr.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    const t = Math.min(rec.thumbs - 1, Math.floor(n / rec.fps / THUMB_EVERY));
+    if (t !== lastThumb) {
+      const strip = $('strip');
+      const old = strip.querySelector('.th.now');
+      if (old) old.classList.remove('now');
+      const el = strip.querySelector('.th[data-i="' + t + '"]');
+      if (el) {
+        el.classList.add('now');
+        if (state.follow) {
+          const top = el.offsetTop, bottom = top + el.offsetHeight;
+          if (top < strip.scrollTop + 4 || bottom > strip.scrollTop + strip.clientHeight - 4) strip.scrollTop = top - strip.clientHeight / 3;
+        }
+      }
+      lastThumb = t;
+    }
+  }
+
+  function tick() {
+    requestAnimationFrame(tick);
+    if (!video.duration) return;
+    // A move that needed no moving never reports back: don't wait for it.
+    if (want != null && !video.seeking && Math.abs(video.currentTime - (want + 0.5) / rec.fps) < 1e-3) want = null;
+    if (spans.length && !video.paused && video.currentTime >= spans[0][1]) {
+      spans.shift();
+      if (spans.length) startSpan(); else stop();
+    }
+    const n = curFrame();
+    if (n !== lastShown) { renderClock(n); if (!video.paused) savePos(); }
+  }
+
+  function renderRecs() {
+    $('recs').innerHTML = '';
+    for (const r of RECS) {
+      const s = state.recs[r.file];
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'rec';
+      b.setAttribute('aria-current', String(r === rec));
+      const named = /^\d{4}-(\d\d-\d\d)_(\d\d)-(\d\d)/.exec(r.stem);
+      const when = named ? named[1] + ' ' + named[2] + ':' + named[3] : r.stem;
+      const count = s.breaks.length === 1 ? '1 break' : s.breaks.length + ' breaks';
+      b.innerHTML = '<div class="l1"></div><div class="l2"></div>';
+      b.firstChild.textContent = (s.channel.trim() || 'Channel?') + ' · ' + when;
+      b.lastChild.textContent = hoursText(r.length) + ' · ' + count;
+      if (s.finished) { const d = document.createElement('span'); d.className = 'done'; d.textContent = ' ✓'; b.firstChild.append(d); }
+      b.title = r.file;
+      b.addEventListener('click', () => openRec(r));
+      $('recs').append(b);
+    }
+  }
+
+  function renderSpeeds() {
+    $('speeds').innerHTML = '';
+    for (const x of SPEEDS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = x + '×';
+      b.setAttribute('aria-pressed', String(x === state.speed));
+      b.addEventListener('click', () => setSpeed(x));
+      $('speeds').append(b);
+    }
+  }
+
+  function cell(tr, child, cls) {
+    const td = document.createElement('td');
+    if (cls) td.className = cls;
+    td.append(child);
+    tr.append(td);
+    return td;
+  }
+  function button(text, cls, title, fn) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.textContent = text;
+    if (title) b.title = title;
+    b.addEventListener('click', fn);
+    return b;
+  }
+
+  function renderBreaks() {
+    const list = sorted();
+    const problems = findProblems();
+    const badIds = new Set(problems.map(p => p.id));
+
+    // the list
+    const box = $('breaks');
+    box.innerHTML = '';
+    if (!list.length) {
+      const p = document.createElement('div');
+      p.className = 'empty';
+      p.textContent = 'None marked yet. Stop on the first picture of a commercial break and press S.';
+      box.append(p);
+    } else {
+      const table = document.createElement('table');
+      table.className = 'bt';
+      table.innerHTML = '<thead><tr><th>#</th><th>Starts</th><th>Ends</th><th>Length</th><th></th></tr></thead>';
+      const body = document.createElement('tbody');
+      list.forEach((b, i) => {
+        const tr = document.createElement('tr');
+        tr.dataset.id = b.id;
+        if (badIds.has(b.id)) { tr.className = 'bad'; tr.title = problems.filter(p => p.id === b.id).map(p => p.text).join(' '); }
+        cell(tr, String(i + 1));
+        const s = tenthsOfFrame(b.start), e = endTenths(b);
+        cell(tr, button(fmtTenths(s), 'btn link', 'Go to the start', () => seekFrame(b.start)));
+        if (e == null) cell(tr, 'no end yet').className = 'muted';
+        else cell(tr, button(fmtTenths(e) + (b.toEnd ? ' (end)' : ''), 'btn link', 'Go to the end', () => seekFrame(b.toEnd ? rec.frames - 1 : b.end)));
+        cell(tr, e == null ? '' : fmtLength(e - s), 'mono');
+        const acts = document.createElement('span');
+        acts.className = 'group';
+        acts.append(
+          button('Start here', 'btn tiny', 'Move this start to the picture showing now', () => {
+            const n = stop();
+            if (!isOpen(b) && n >= endFrame(b)) return say('The start must come before the end.', 'bad');
+            change(() => { b.start = n; });
+            say('Moved the start of commercial break ' + numberOf(b) + ' to ' + fmtTenths(tenthsOfFrame(n)) + '.', 'ok');
+          }),
+          button('End here', 'btn tiny', 'Move this end to the picture showing now', () => {
+            const n = stop();
+            if (n <= b.start) return say('The end must come after the start.', 'bad');
+            change(() => { b.end = n; b.toEnd = false; });
+            say('Commercial break ' + numberOf(b) + ': ' + spanText(b) + '.', 'ok');
+          }),
+          button('Check', 'btn tiny', 'Play 3 seconds before to 2 seconds after its start, then its end', () => checkBreak(b)),
+          button('Delete', 'btn tiny', 'Remove this commercial break', () => {
+            const number = numberOf(b);
+            change(() => { st.breaks = st.breaks.filter(x => x.id !== b.id); });
+            say('Deleted commercial break ' + number + '. Undo brings it back.', 'ok');
+          }),
+        );
+        cell(tr, acts, 'acts');
+        body.append(tr);
+      });
+      table.append(body);
+      box.append(table);
+    }
+    const done = list.filter(b => endTenths(b) != null);
+    const total = done.reduce((sum, b) => sum + endTenths(b) - tenthsOfFrame(b.start), 0);
+    $('breaks-title').textContent = 'Commercial breaks (' + list.length + ')';
+    $('breaks-total').textContent = done.length ? (total / 600).toFixed(1) + ' min of ' + hoursText(rec.length) : '';
+
+    // the bar across the whole recording
+    const tl = $('tl-breaks');
+    tl.innerHTML = '';
+    for (const b of list) {
+      const d = document.createElement('div');
+      if (isOpen(b)) { d.className = 'tl-open'; d.style.left = (b.start / rec.frames * 100) + '%'; }
+      else {
+        d.className = 'tl-break';
+        d.style.left = (b.start / rec.frames * 100) + '%';
+        d.style.width = ((endFrame(b) - b.start) / rec.frames * 100) + '%';
+      }
+      tl.append(d);
+    }
+
+    // the pictures
+    for (const el of $('strip').querySelectorAll('.th')) {
+      const kind = where(thumbFrame(+el.dataset.i)).kind;
+      el.classList.toggle('in-break', kind === 'break');
+      el.classList.toggle('open', kind === 'open');
+    }
+
+    // the label file
+    const ok = !problems.length;
+    $('verdict').className = 'verdict ' + (ok ? 'ok' : 'bad');
+    $('verdict').textContent = ok
+      ? (list.length ? 'No problems: ' + list.length + ' commercial break' + (list.length === 1 ? '' : 's') + '.' : 'No commercial breaks marked yet.')
+      : 'Fix before saving:';
+    $('problems').innerHTML = '';
+    for (const p of problems) { const li = document.createElement('li'); li.textContent = p.text; $('problems').append(li); }
+    $('toml').textContent = toml();
+    $('btn-download').disabled = !ok;
+    $('btn-copy').disabled = !ok;
+    $('btn-undo').disabled = !undoStack().length;
+    lastWhere = '';
+    if (lastShown >= 0) renderClock(curFrame());
+    renderRecs();
+  }
+
+  // The picture ffmpeg shows for "-ss <i × 10 s>": the first at or after that time.
+  const thumbFrame = i => Math.min(rec.frames - 1, Math.ceil(i * THUMB_EVERY * rec.fps - 1e-6));
+
+  function renderStrip() {
+    const strip = $('strip');
+    strip.innerHTML = '';
+    strip.scrollTop = 0;
+    const perRow = 60 / THUMB_EVERY;
+    let row;
+    for (let i = 0; i < rec.thumbs; i++) {
+      if (i % perRow === 0) {
+        row = document.createElement('div');
+        row.className = 'srow';
+        const t = document.createElement('div');
+        t.className = 't';
+        const minute = i / perRow;
+        t.textContent = Math.floor(minute / 60) + ':' + pad(minute % 60);
+        row.append(t);
+        strip.append(row);
+      }
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'th';
+      b.tabIndex = -1;
+      b.dataset.i = i;
+      b.title = fmtTenths(i * THUMB_EVERY * 10).slice(0, 8);
+      const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.alt = '';
+      img.src = THUMB_DIR + encodeURIComponent(rec.stem) + '/' + String(i).padStart(4, '0') + '.jpg';
+      b.append(img);
+      row.append(b);
+    }
+    lastThumb = -1;
+  }
+  $('strip').addEventListener('click', ev => {
+    const el = ev.target.closest('.th');
+    if (el) seekFrame(thumbFrame(+el.dataset.i));
+  });
+
+  function toml() {
+    const lines = ['recording = "' + rec.fp + '"', 'channel = "' + st.channel + '"'];
+    const done = sorted().filter(b => endTenths(b) != null);
+    if (!done.length) lines.push('commercial_breaks = []');
+    else {
+      lines.push('commercial_breaks = [');
+      for (const b of done) lines.push('  { start = "' + fmtTenths(tenthsOfFrame(b.start)) + '", end = "' + fmtTenths(endTenths(b)) + '" },');
+      lines.push(']');
+    }
+    return lines.join('\n') + '\n';
+  }
+
+  function renderDetails() {
+    $('channels').innerHTML = '';
+    for (const c of CHANNELS) { const o = document.createElement('option'); o.value = c; $('channels').append(o); }
+    $('channel').value = st.channel;
+    for (const r of document.querySelectorAll('input[name="logo"]')) r.checked = r.value === st.logo;
+    $('notes').value = st.notes;
+    $('finished').checked = st.finished;
+    $('save-as').textContent = 'benchmark/labels/' + rec.stem + '.toml';
+    $('tl-end').textContent = fmtTenths(rec.lastTenth).slice(0, 8);
+    renderSpent();
+  }
+  function renderSpent() {
+    $('spent').textContent = fmtSpent(st.spentMs);
+    $('spent-state').textContent = st.finished ? '(stopped: finished)' : '';
+  }
+
+  let sayTimer = 0;
+  function say(text, kind) {
+    const el = $('say');
+    el.className = 'say ' + (kind || '');
+    el.textContent = text;
+    clearTimeout(sayTimer);
+    if (kind !== 'bad') sayTimer = setTimeout(() => { if (el.textContent === text) el.textContent = ''; }, 9000);
+  }
+
+  function openRec(r) {
+    if (!video.paused) video.pause();
+    spans = [];
+    want = null;
+    rec = r;
+    st = state.recs[r.file];
+    state.current = r.file;
+    persist();
+    lastShown = -1; lastWhere = '';
+    $('video-msg').hidden = true;
+    renderDetails();
+    renderStrip();
+    renderBreaks();
+    // A name may hold #, ? or %, which mean something else in an address.
+    video.src = REC_DIR + encodeURIComponent(r.file);
+    video.defaultPlaybackRate = state.speed;
+    video.muted = !state.sound;
+    document.title = (st.channel.trim() || r.stem) + ' · Label recordings';
+    say('');
+  }
+
+  // ---------- time spent ----------
+  let lastInput = Date.now();
+  for (const type of ['keydown', 'mousedown', 'mousemove', 'wheel']) document.addEventListener(type, () => { lastInput = Date.now(); }, { passive: true, capture: true });
+  setInterval(() => {
+    if (document.hidden || st.finished) return;
+    if (video.paused && Date.now() - lastInput > 120000) return;
+    st.spentMs += 1000;
+    renderSpent();
+    if (Math.floor(st.spentMs / 1000) % 10 === 0) persist();
+  }, 1000);
+
+  // ---------- saving and loading ----------
+  async function copyText(text, btn) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; }
+    catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.append(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      ta.remove();
+    }
+    const was = btn.textContent;
+    btn.textContent = ok ? 'Copied' : 'Couldn\'t copy';
+    setTimeout(() => { btn.textContent = was; }, 1500);
+  }
+  function download(name, text, type) {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  // Reads a label file: the part of TOML a label file uses, and nothing else. Anything it
+  // doesn't know is an error, so a file is never half-read.
+  function parseLabelFile(text) {
+    let i = 0;
+    const fail = what => { throw new Error(what); };
+    const skip = () => {
+      for (;;) {
+        const c = text[i];
+        if (c === '#') while (i < text.length && text[i] !== '\n') i++;
+        else if (c === ' ' || c === '\t' || c === '\n' || c === '\r') i++;
+        else return;
+      }
+    };
+    const shown = () => i < text.length ? JSON.stringify(text.slice(i, i + 16)) : 'the end of the file';
+    const eat = c => { skip(); if (text[i] !== c) fail(shown() + ' where ' + c + ' should be'); i++; skip(); };
+    const name = () => {
+      const m = /^[A-Za-z0-9_-]+/.exec(text.slice(i, i + 64));
+      if (!m) fail(shown() + ' where a field name should be');
+      i += m[0].length;
+      return m[0];
+    };
+    const string = () => {
+      const quote = text[i];
+      if (quote !== '"' && quote !== "'") fail(shown() + ' where a value in quotes should be');
+      if (text.startsWith(quote + quote + quote, i)) fail('a value in triple quotes');
+      let out = '';
+      for (i++; ; ) {
+        if (i >= text.length || text[i] === '\n') fail('a value with no closing quote');
+        const c = text[i++];
+        if (c === quote) return out;
+        if (c === '\\' && quote === '"') {
+          const escaped = text[i++];
+          if (escaped !== '"' && escaped !== '\\') fail('a \\' + escaped + ' inside a value');
+          out += escaped;
+        } else out += c;
+      }
+    };
+    const out = {};
+    for (skip(); i < text.length; skip()) {
+      const field = name();
+      if (field in out) fail('the field ' + field + ' twice');
+      eat('=');
+      if (field === 'recording' || field === 'channel') out[field] = string();
+      else if (field === 'commercial_breaks') {
+        out[field] = [];
+        eat('[');
+        while (text[i] !== ']') {
+          const one = {};
+          eat('{');
+          while (text[i] !== '}') {
+            const part = name();
+            if (part !== 'start' && part !== 'end') fail('the field ' + part + ' in a commercial break');
+            if (part in one) fail(part + ' twice in one commercial break');
+            eat('=');
+            one[part] = string();
+            skip();
+            if (text[i] === ',') { i++; skip(); } else if (text[i] !== '}') fail(shown() + ' where , or } should be');
+          }
+          eat('}');
+          if (!('start' in one) || !('end' in one)) fail('a commercial break without both a start and an end');
+          out[field].push(one);
+          if (text[i] === ',') { i++; skip(); } else if (text[i] !== ']') fail(shown() + ' where , or ] should be');
+        }
+        i++;
+      } else fail('the field ' + field + ', which a label file doesn\'t have');
+    }
+    return out;
+  }
+
+  function importToml(text) {
+    let file;
+    try { file = parseLabelFile(text); }
+    catch (e) { return say('This page can\'t read that label file: it has ' + e.message + '. Nothing was changed.', 'bad'); }
+    const target = RECS.find(r => r.fp === file.recording);
+    if (!target) return say('That label file isn\'t for one of the recordings on this page (its fingerprint doesn\'t match). Nothing was changed.', 'bad');
+    if (!('channel' in file)) return say('That label file has no channel. Nothing was changed.', 'bad');
+    const found = [];
+    for (const [index, one] of (file.commercial_breaks || []).entries()) {
+      const s = parseTime(one.start), e = parseTime(one.end);
+      if (s == null || e == null) return say('Commercial break ' + (index + 1) + ' in that label file (' + one.start + ' to ' + one.end + ') has a time this page can\'t read. Nothing was changed.', 'bad');
+      // `validate` rejects a time past the end of the recording, so it isn't quietly pulled back here.
+      if (s > target.lastTenth || e > target.lastTenth) return say('Commercial break ' + (index + 1) + ' in that label file (' + one.start + ' to ' + one.end + ') runs past the end of the recording (' + fmtTenths(target.lastTenth) + '). Nothing was changed.', 'bad');
+      found.push(e === target.lastTenth ? { start: frameOfTenths(s, target), end: null, toEnd: true } : { start: frameOfTenths(s, target), end: frameOfTenths(e, target) });
+    }
+    const have = state.recs[target.file].breaks.length;
+    if (have && !confirm('Replace the ' + have + ' commercial break' + (have === 1 ? '' : 's') + ' marked for ' + target.file + ' with the ' + found.length + ' in this file?')) return;
+    if (target !== rec) openRec(target);
+    change(() => {
+      st.breaks = found.map(b => ({ id: st.nextId++, ...b }));
+      st.channel = file.channel;
+    });
+    renderDetails();
+    say('Loaded ' + found.length + ' commercial break' + (found.length === 1 ? '' : 's') + ' for ' + target.file + '.', 'ok');
+  }
+  function restoreBackup(text) {
+    let data;
+    try { data = JSON.parse(text); } catch (e) { data = null; }
+    if (!data || data.store !== STORE || !data.state) return say('That isn\'t a backup from this page.', 'bad');
+    if (!confirm('Replace everything on this page (every recording) with the backup from ' + (data.saved || 'an unknown time') + '?')) return;
+    state = adopt(data.state);
+    // Undo must not reach back past the restore and put earlier commercial breaks over the backup's.
+    for (const file of Object.keys(history)) delete history[file];
+    persist();
+    openRec(RECS.find(r => r.file === state.current));
+    say('Backup restored.', 'ok');
+  }
+
+  function summaryText() {
+    const lines = ['### Labeling notes', '',
+      '| Recording | Channel | Length | Commercial breaks | Labeling | Time spent | Logo disappears during commercial breaks |',
+      '|---|---|---|---|---|---|---|'];
+    let doneSeconds = 0, doneMs = 0, doneCount = 0;
+    for (const r of RECS) {
+      const s = state.recs[r.file];
+      const done = s.breaks.filter(b => b.toEnd || b.end != null);
+      const tenths = done.reduce((sum, b) => sum + (b.toEnd ? r.lastTenth : tenthsOfFrame(b.end, r)) - tenthsOfFrame(b.start, r), 0);
+      if (s.finished) { doneSeconds += r.length; doneMs += s.spentMs; doneCount++; }
+      lines.push('| `' + r.file + '` | ' + s.channel + ' | ' + hoursText(r.length) + ' | ' + s.breaks.length + ' (' + (tenths / 600).toFixed(1) + ' min) | '
+        + (s.finished ? 'Finished' : s.breaks.length ? 'Under way' : 'Not started') + ' | ' + (s.spentMs ? Math.round(s.spentMs / 60000) + ' min' : '-') + ' | ' + (s.logo || '-') + ' |');
+    }
+    lines.push('');
+    if (doneCount) {
+      lines.push('**Time to label one hour of recording:** ' + Math.round(doneMs / 60000 / (doneSeconds / 3600)) + ' min (' + doneCount + ' finished recording' + (doneCount === 1 ? '' : 's') + ': '
+        + hoursText(doneSeconds) + ' labeled in ' + Math.round(doneMs / 60000) + ' min).');
+    } else lines.push('**Time to label one hour of recording:** no recording is marked finished yet.');
+    const noted = RECS.filter(r => state.recs[r.file].notes.trim());
+    if (noted.length) {
+      lines.push('', '**Notes**', '');
+      for (const r of noted) lines.push('- **' + state.recs[r.file].channel + '** (`' + r.file + '`): ' + state.recs[r.file].notes.trim().replace(/\s*\n\s*/g, ' '));
+    }
+    return lines.join('\n') + '\n';
+  }
+
+  // ---------- wiring ----------
+  $('btn-play').addEventListener('click', togglePlay);
+  for (const b of document.querySelectorAll('[data-step]')) b.addEventListener('click', () => step(b.dataset.step));
+  $('btn-start').addEventListener('click', markStart);
+  $('btn-end').addEventListener('click', markEnd);
+  $('btn-to-end').addEventListener('click', markToEnd);
+  $('btn-undo').addEventListener('click', undo);
+  $('opt-sound').addEventListener('change', ev => { state.sound = ev.target.checked; video.muted = !state.sound; persist(); });
+  $('opt-follow').addEventListener('change', ev => { state.follow = ev.target.checked; persist(); lastThumb = -1; });
+  $('channel').addEventListener('input', ev => { st.channel = ev.target.value; persist(); renderBreaks(); });
+  $('logo').addEventListener('change', ev => { st.logo = ev.target.value; persist(); });
+  $('notes').addEventListener('input', ev => { st.notes = ev.target.value; persist(); });
+  $('finished').addEventListener('change', ev => { st.finished = ev.target.checked; persist(); renderRecs(); renderSpent(); });
+  $('btn-spent-reset').addEventListener('click', () => {
+    if (confirm('Set the time spent on ' + rec.file + ' back to zero?')) { st.spentMs = 0; persist(); renderSpent(); }
+  });
+  $('btn-download').addEventListener('click', () => { download(rec.stem + '.toml', toml(), 'application/toml'); say('Downloaded ' + rec.stem + '.toml. Move it into benchmark/labels/.', 'ok'); });
+  $('btn-copy').addEventListener('click', ev => copyText(toml(), ev.currentTarget));
+  $('btn-backup').addEventListener('click', () => download('label-page-backup.json', JSON.stringify({ store: STORE, saved: new Date().toISOString(), state }, null, 1), 'application/json'));
+  $('btn-clear').addEventListener('click', () => {
+    if (!st.breaks.length) return;
+    if (!confirm('Remove all ' + st.breaks.length + ' commercial breaks marked for ' + rec.file + '? Undo brings them back until you close the page.')) return;
+    change(() => { st.breaks = []; });
+    say('Removed. Undo brings them back.', 'ok');
+  });
+  $('btn-load').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', async ev => {
+    const f = ev.target.files[0];
+    ev.target.value = '';
+    if (!f) return;
+    const text = await f.text();
+    if (/\.json$/i.test(f.name)) restoreBackup(text); else importToml(text);
+  });
+  $('btn-summary').addEventListener('click', () => { $('summary-text').value = summaryText(); $('summary').showModal(); });
+  $('btn-summary-close').addEventListener('click', () => $('summary').close());
+  $('btn-summary-copy').addEventListener('click', ev => copyText($('summary-text').value, ev.currentTarget));
+
+  // the bar across the whole recording: click or drag
+  const timeline = $('timeline');
+  const frameAtX = x => { const r = timeline.getBoundingClientRect(); return Math.round(clamp((x - r.left) / r.width, 0, 1) * (rec.frames - 1)); };
+  let dragging = false;
+  timeline.addEventListener('mousedown', ev => { dragging = true; seekFrame(frameAtX(ev.clientX)); ev.preventDefault(); });
+  document.addEventListener('mousemove', ev => { if (dragging) seekFrame(frameAtX(ev.clientX)); });
+  document.addEventListener('mouseup', () => { dragging = false; });
+  timeline.addEventListener('mousemove', ev => { $('tl-hover').textContent = fmtTenths(tenthsOfFrame(frameAtX(ev.clientX))).slice(0, 8); });
+  timeline.addEventListener('mouseleave', () => { $('tl-hover').textContent = ''; });
+
+  // A button clicked with the mouse shouldn't keep the keyboard: Space must stay play/pause.
+  document.addEventListener('click', ev => { const b = ev.target.closest('button'); if (b && ev.detail > 0) b.blur(); });
+
+  document.addEventListener('keydown', ev => {
+    if ($('summary').open) return;
+    const tag = ev.target.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && ev.target.type !== 'checkbox' && ev.target.type !== 'radio')) return;
+    if ((ev.metaKey || ev.ctrlKey) && !ev.shiftKey && ev.key.toLowerCase() === 'z') { ev.preventDefault(); undo(); return; }
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    // With Japanese input switched on the key arrives as 'Process': go by where the key sits instead.
+    const byPlace = { KeyS: 's', KeyE: 'e', Space: ' ', Comma: ',', Period: '.' };
+    const key = ev.key === 'Process' ? byPlace[ev.code] : ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+    const act = {
+      ' ': togglePlay,
+      ',': () => step('-1f'),
+      '.': () => step('+1f'),
+      'ArrowLeft': () => step(ev.shiftKey ? '-10s' : '-1s'),
+      'ArrowRight': () => step(ev.shiftKey ? '+10s' : '+1s'),
+      '[': () => setSpeed(SPEEDS[Math.max(0, SPEEDS.indexOf(state.speed) - 1)]),
+      ']': () => setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(state.speed) + 1)]),
+      's': () => { if (!ev.repeat) markStart(); },
+      'e': () => { if (!ev.repeat) markEnd(); },
+      'Home': () => seekFrame(0),
+      'End': () => seekFrame(rec.frames - 1),
+    }[key];
+    if (!act) return;
+    ev.preventDefault();
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
+    act();
+  });
+  window.addEventListener('beforeunload', () => { st.pos = curFrame(); persist(); });
+
+  // For checking the page from a test: nothing here is used by the page itself.
+  window.labelPage = { state: () => state, rec: () => rec, seekFrame, curFrame, markStart, markEnd, markToEnd, undo, toml, importToml, restoreBackup, summaryText, findProblems, openRec, RECS };
+
+  $('opt-sound').checked = state.sound;
+  $('opt-follow').checked = state.follow;
+  renderSpeeds();
+  openRec(rec);
+  persist();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

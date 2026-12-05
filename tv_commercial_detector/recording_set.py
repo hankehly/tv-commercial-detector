@@ -184,6 +184,30 @@ def validate(
     return report
 
 
+def listed_recordings(recording_list: Path) -> list[ListEntry]:
+    """Read the list of recordings, for commands that only need its rows.
+
+    Parameters
+    ----------
+    recording_list : Path
+        The CSV list of recordings.
+
+    Returns
+    -------
+    list[ListEntry]
+        Every row, in order.
+
+    Raises
+    ------
+    ValueError
+        If the file is missing, its header is wrong, or a row can't be read.
+    """
+    try:
+        return _read_list(recording_list)
+    except _ListError as error:
+        raise ValueError(str(error)) from error
+
+
 def logo_file(data_folder: Path, channel: str) -> Path:
     """Return where a channel's logo file belongs for join_logo_scp.
 

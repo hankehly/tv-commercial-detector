@@ -2,7 +2,29 @@
 
 How to write the label file for one recording, so the benchmark ([#7](https://github.com/hankehly/tv-commercial-detector/issues/7)) knows where its commercial breaks are. What counts as a commercial break is set by the [glossary](../GLOSSARY.md) and [ADR 0002](adr/0002-what-counts-as-a-commercial-break.md): everything around the main program (commercials, promos, sponsor credits, station IDs, next-episode previews and coming-up-next cards). In-program advertising and whole-slot shopping programs count as program.
 
+## The labeling page
+
+The quickest way to write a label file is the labeling page: a web page that runs on this machine only and plays the recordings from the data folder.
+
+1. Run `uv run tv-commercial-detector label-page`. It puts the page in the data folder's `label-page/` folder, with a small picture of every listed recording every ten seconds, and says where the page is. The first run takes about a minute per three-hour recording; later runs only make pictures that are missing.
+2. Open the page it names in Chrome. It has to stay where the command put it, next to the `recordings/` folder.
+3. Find a commercial break in the pictures on the right and click the picture just before it. Stop on the first picture of the commercial break and press `S`; stop on the first picture of the program that follows and press `E`. The page's "How to label" box lists the other keys.
+4. Download the label file, move it into `benchmark/labels/`, and run `validate`.
+
+| The page | What it does |
+|---|---|
+| Times | Marks land on a whole picture and are written to the tenth of a second |
+| Problems | Shows what `validate` would reject (no end, overlapping or touching commercial breaks, no channel) before the file can be downloaded |
+| Saving | Keeps your work in the browser as you go; "Download a backup of everything" saves all of it to a file |
+| Notes | Times your labeling per recording and asks whether the channel's logo disappears during commercial breaks; "Labeling notes…" turns that into a table to paste into an issue |
+| Hints | None from Comskip or join_logo_scp, so the labels stay independent of the tools they score |
+
+Nothing the command makes is tracked: the pictures come from the recordings. The page's source is `tv_commercial_detector/label_page.html`; after changing it, run the command again and check the page with `node tools/check-label-page.mjs` (see the top of that file).
+
 ## Steps
+
+The same by hand, without the page:
+
 
 1. Run `uv run tv-commercial-detector validate`. If the recording isn't in the list of recordings yet, the warning shows the row to add to `benchmark/recordings.csv`. Add it.
 2. Create `benchmark/labels/<recording name>.toml`, for example `benchmark/labels/2026-11-01_10-56-55.toml`. The name is only for people. The benchmark matches the file to its recording by fingerprint.

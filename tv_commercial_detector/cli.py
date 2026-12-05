@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from loguru import logger
 
-from tv_commercial_detector import benchmark, settings
+from tv_commercial_detector import benchmark, label_page, settings
 from tv_commercial_detector.comskip import ComskipAdapter
 from tv_commercial_detector.detectors import Candidate, LookAheadDetector
 from tv_commercial_detector.external_tool import ExternalTool
@@ -79,11 +79,20 @@ def main(argv: list[str] | None = None) -> int:
         help="A box around the logo with some room to spare, in pixels of the "
         "picture, holding nothing else that stays on screen.",
     )
+    subcommands.add_parser(
+        "label-page",
+        help="Prepare the local web page for labeling recordings by hand.",
+        description="Put the labeling page in the data folder, with a small "
+        "picture of each listed recording every ten seconds, and say where to "
+        "open it. Pictures already made are kept.",
+    )
     args = parser.parse_args(argv)
     if args.command == "run":
         return _run(rerun=args.rerun)
     if args.command == "make-logo":
         return _make_logo(args.channel, args.recordings, args.box)
+    if args.command == "label-page":
+        return _label_page()
     return _validate()
 
 
@@ -203,6 +212,41 @@ def _make_logo(channel: str, recordings: list[str], box: Box | None) -> int:
         f"Saved a picture of it to {preview}: check that it shows the channel's "
         "whole logo and nothing else"
     )
+    return 0
+
+
+def _label_page() -> int:
+    """Prepare the labeling page and say where to open it.
+
+    Returns
+    -------
+    int
+        The exit code: 0 if the page has at least one recording, otherwise 1.
+    """
+    data_folder = settings.data_folder()
+    logger.info(f"Making pictures of the recordings in {data_folder / 'recordings'}")
+    try:
+        report = label_page.prepare(
+            data_folder,
+            settings.RECORDING_LIST,
+            settings.LABELS_FOLDER,
+            Ffprobe(),
+            label_page.ffmpeg_picture,
+        )
+    except ValueError as error:
+        logger.error(f"{settings.RECORDING_LIST}: {error}")
+        return 1
+    for warning in report.warnings:
+        logger.warning(warning)
+    if not report.recordings:
+        logger.error("No listed recording could be prepared, so there is no page")
+        return 1
+    count = len(report.recordings)
+    logger.info(
+        f"Prepared {count} recording{'' if count == 1 else 's'} "
+        f"({report.pictures_made} new pictures)"
+    )
+    logger.info(f"Open {report.page} in Chrome to label them")
     return 0
 
 
