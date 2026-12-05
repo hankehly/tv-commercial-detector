@@ -110,3 +110,6 @@ A labeled commercial break during which the detector never reports `COMMERCIAL_B
 
 **False flip**:
 A switch away from what the labels say, including a switch to `UNKNOWN`, that no labeled start or end caused. For example, reporting `COMMERCIAL_BREAK` in the middle of a program.
+
+**Short gap**:
+A stretch of program of 15 s or less between two commercial breaks, such as a sponsor credit between two runs of commercials. The labels record it as program, but the scorer forgives it: a detector is not marked down for staying in `COMMERCIAL_BREAK` through it, nor for leaving during it and coming back.

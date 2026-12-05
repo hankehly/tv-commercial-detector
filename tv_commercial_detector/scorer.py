@@ -17,6 +17,16 @@ Start offset               Earliest matching reported start minus the labeled
                            early.
 End offset                 Latest matching reported end minus the labeled end.
                            Negative is early.
+Short gap                  Program of 15 s or less between two labeled
+                           commercial breaks. The end offset of the one before
+                           it isn't measured when the latest matching reported
+                           end is no earlier than 0.5 s before the gap starts;
+                           the start offset of the one after it isn't when the
+                           earliest matching reported start is no later than
+                           0.5 s after the gap ends. So an edge reported in the
+                           gap, or a reported commercial break that runs across
+                           it, isn't measured there; an edge reported further
+                           out is. Nothing else changes.
 =========================  ====================================================
 
 How candidates are scored, from one full run over each recording:
@@ -36,6 +46,12 @@ Missed commercial break    The state is never ``COMMERCIAL_BREAK`` from 0.5 s
 Exit delay                 For each commercial break not missed, from the
                            labeled end until the state is first ``PROGRAM``;
                            over 5 s if the next labeled one starts first.
+Short gap                  Program of 15 s or less between two labeled
+                           commercial breaks. The one before it has no exit
+                           delay and is left out of the exit delay count,
+                           whatever the other exit rules say. The one after it
+                           is scored as ever, so a candidate that leaves during
+                           the gap has to come back.
 Under way at the start     A commercial break labeled from 0 s has no entry
                            delay; it still counts for missed and exit delay.
 Starting in the last 5 s   Left out of every measure.
@@ -51,8 +67,9 @@ False flip                 While settled, a change to any state other than the
                            labeled one, ``UNKNOWN`` included; the labeled one
                            changes 0.5 s before each edge. A return to it isn't
                            counted, nor is a change reported at or after the
-                           recording's end. Counted per hour of recording
-                           scored.
+                           recording's end, nor any change from 0.5 s before a
+                           short gap starts until it ends. Counted per hour of
+                           recording scored.
 Processing speed           The full run's processing time divided by the
                            recording's length.
 =========================  ====================================================
@@ -85,7 +102,8 @@ Measure                     Pass if
 Entry delay                 At most 5 s for at least 95% of labeled commercial
                             breaks, missed ones counting as over 5 s.
 Exit delay                  At most 5 s for at least 95% of the commercial
-                            breaks the candidate entered.
+                            breaks the candidate entered, leaving out those
+                            before a short gap.
 Missed commercial breaks    At most 2% of labeled commercial breaks.
 Startup delay               At most 10 s for at least 95% of test starts.
 False flips                 At most 1 per hour of recording scored.
@@ -100,6 +118,7 @@ Figures for several recordings pool every commercial break, test start and hour
 across them; they aren't averages of per-recording figures.
 """
 
+import itertools
 import math
 import random
 import statistics
@@ -171,10 +190,12 @@ class LookAheadTally:
         dict[str, Measure]
             Missed commercial breaks, false flips per hour, and the median and
             95th-percentile size and the median signed value of start and end
-            offsets, in seconds.
+            offsets, in seconds. Start and end offsets are each based on the
+            edges that were measured, which differ when some face a short gap.
         """
         labeled = {"commercial_breaks": self.commercial_breaks}
-        matched = {"commercial_breaks": len(self.start_offsets)}
+        starts = {"commercial_breaks": len(self.start_offsets)}
+        ends = {"commercial_breaks": len(self.end_offsets)}
         start_sizes = [abs(offset) for offset in self.start_offsets]
         end_sizes = [abs(offset) for offset in self.end_offsets]
         return {
@@ -182,12 +203,12 @@ class LookAheadTally:
             "false_flips_per_hour": Measure(
                 _per_hour(self.false_flips, self.hours), {"hours": self.hours}
             ),
-            "start_offset_median_size": Measure(_median(start_sizes), matched),
-            "start_offset_p95_size": Measure(_percentile(start_sizes, 95), matched),
-            "start_offset_median": Measure(_median(self.start_offsets), matched),
-            "end_offset_median_size": Measure(_median(end_sizes), matched),
-            "end_offset_p95_size": Measure(_percentile(end_sizes, 95), matched),
-            "end_offset_median": Measure(_median(self.end_offsets), matched),
+            "start_offset_median_size": Measure(_median(start_sizes), starts),
+            "start_offset_p95_size": Measure(_percentile(start_sizes, 95), starts),
+            "start_offset_median": Measure(_median(self.start_offsets), starts),
+            "end_offset_median_size": Measure(_median(end_sizes), ends),
+            "end_offset_p95_size": Measure(_percentile(end_sizes, 95), ends),
+            "end_offset_median": Measure(_median(self.end_offsets), ends),
         }
 
 
@@ -206,14 +227,20 @@ def tally_look_ahead(
     Returns
     -------
     LookAheadTally
-        The counts behind the recording's measures.
+        The counts behind the recording's measures, with the edge offsets
+        a short gap forgives left out.
     """
     reported = report.commercial_breaks
+    commercial_breaks = recording.label_file.commercial_breaks
     matched_reported: set[int] = set()
     missed = extra_pieces = 0
     start_offsets: list[float] = []
     end_offsets: list[float] = []
-    for labeled in recording.label_file.commercial_breaks:
+    short_gap_after = _followed_by_short_gap(commercial_breaks)
+    short_gap_before = [False, *short_gap_after[:-1]]
+    for labeled, gap_before, gap_after in zip(
+        commercial_breaks, short_gap_before, short_gap_after
+    ):
         matches = [
             index
             for index, reported_break in enumerate(reported)
@@ -232,10 +259,20 @@ def tally_look_ahead(
         extra_pieces += len(matches) - 1
         earliest = min(reported[index].start_seconds for index in matches)
         latest = max(reported[index].end_seconds for index in matches)
-        start_offsets.append(_milliseconds(earliest - labeled.start_seconds))
-        end_offsets.append(_milliseconds(latest - labeled.end_seconds))
+        start_forgiven = (
+            gap_before
+            and _offset(earliest, labeled.start_seconds) <= LABELING_IMPRECISION_SECONDS
+        )
+        end_forgiven = (
+            gap_after
+            and _offset(latest, labeled.end_seconds) >= -LABELING_IMPRECISION_SECONDS
+        )
+        if not start_forgiven:
+            start_offsets.append(_milliseconds(earliest - labeled.start_seconds))
+        if not end_forgiven:
+            end_offsets.append(_milliseconds(latest - labeled.end_seconds))
     return LookAheadTally(
-        commercial_breaks=len(recording.label_file.commercial_breaks),
+        commercial_breaks=len(commercial_breaks),
         missed=missed,
         false_flips=len(reported) - len(matched_reported) + extra_pieces,
         hours=recording.hours,
@@ -323,7 +360,9 @@ def _percentile(values: Sequence[float], percent: float) -> float | None:
 
 
 LABELING_IMPRECISION_SECONDS = 0.5
-"""A change up to this long before a labeled edge counts as on time, delay 0."""
+"""How precise a labeled edge is taken to be. A candidate's change up to this
+long before a labeled edge counts as on time, delay 0, and a look-ahead
+detector's edge up to this far outside a short gap counts as in it."""
 
 DELAY_LIMIT_SECONDS = 5.0
 """Entry and exit delays pass the bar when they are at most this long."""
@@ -357,6 +396,10 @@ TEST_START_MARGIN_SECONDS = 15.0
 
 TEST_START_SEED = "startup"
 """With a recording's fingerprint, seeds where its program test starts go."""
+
+SHORT_GAP_SECONDS = 15.0
+"""A stretch of program between two labeled commercial breaks is a short gap,
+forgiven in scoring, when it is at most this long."""
 
 
 @dataclass(frozen=True)
@@ -537,7 +580,10 @@ def tally_candidate(
     entry_delays: list[float] = []
     exit_delays: list[float] = []
     next_starts = [later.start_seconds for later in labeled[1:]] + [math.inf]
-    for labeled_break, next_start in zip(labeled, next_starts):
+    short_gap_after = _followed_by_short_gap(labeled)
+    for labeled_break, next_start, gap_after in zip(
+        labeled, next_starts, short_gap_after
+    ):
         start, end = labeled_break.start_seconds, labeled_break.end_seconds
         if _near_end(start, length):
             continue
@@ -551,6 +597,8 @@ def tally_candidate(
         entered = timeline.reached(State.COMMERCIAL_BREAK, start, end)
         if not under_way and entered is not None:
             entry_delays.append(_delay(entered, start))
+        if gap_after:
+            continue
         near_end = _near_end(end, length)
         exits = timeline.before(length) if near_end else timeline
         exited = exits.reached(State.PROGRAM, end, next_start)
@@ -584,6 +632,10 @@ def _false_flips(
     Once settled, every change to another state is a false flip; a return to
     the labeled state isn't.
 
+    A short gap is the exception: no change from
+    ``LABELING_IMPRECISION_SECONDS`` before it starts until it ends is a false
+    flip, whichever stretch the change falls in.
+
     Parameters
     ----------
     timeline : _Timeline
@@ -602,22 +654,58 @@ def _false_flips(
         How many false flips the run has.
     """
     under_way = bool(labeled) and labeled[0].start_seconds <= 0.0
-    stretches = [(0.0, State.COMMERCIAL_BREAK if under_way else State.PROGRAM)]
-    for labeled_break in labeled:
-        edges = [(labeled_break.end_seconds, State.PROGRAM)]
-        if labeled_break.start_seconds > 0.0:
-            edges.insert(0, (labeled_break.start_seconds, State.COMMERCIAL_BREAK))
-        stretches += [
-            (_offset(edge, LABELING_IMPRECISION_SECONDS), state)
-            for edge, state in edges
-        ]
-    ends = [start for start, _ in stretches[1:]] + [length]
+    forgiven_until = 0.0
+    stretches = [
+        (0.0, State.COMMERCIAL_BREAK if under_way else State.PROGRAM, forgiven_until)
+    ]
+    short_gap_after = _followed_by_short_gap(labeled)
+    for index, labeled_break in enumerate(labeled):
+        start, end = labeled_break.start_seconds, labeled_break.end_seconds
+        if start > 0.0:
+            stretches.append(
+                (
+                    _offset(start, LABELING_IMPRECISION_SECONDS),
+                    State.COMMERCIAL_BREAK,
+                    forgiven_until,
+                )
+            )
+        if short_gap_after[index]:
+            forgiven_until = labeled[index + 1].start_seconds
+        stretches.append(
+            (_offset(end, LABELING_IMPRECISION_SECONDS), State.PROGRAM, forgiven_until)
+        )
+    ends = [start for start, _, _ in stretches[1:]] + [length]
     false_flips = 0
-    for (start, state), end in zip(stretches, ends):
+    for (start, state, forgiven_until), end in zip(stretches, ends):
         settled = timeline.settles(state, start, end)
         if settled is not None:
-            false_flips += timeline.changes_away(state, settled, end)
+            false_flips += timeline.changes_away(
+                state, max(settled, forgiven_until), end
+            )
     return false_flips
+
+
+def _followed_by_short_gap(labeled: Sequence[CommercialBreak]) -> list[bool]:
+    """Tell which labeled commercial breaks have a short gap right after them.
+
+    Parameters
+    ----------
+    labeled : Sequence[CommercialBreak]
+        The labeled commercial breaks, sorted, not touching.
+
+    Returns
+    -------
+    list[bool]
+        For each one, ``True`` if the program between it and the next is at
+        most ``SHORT_GAP_SECONDS`` long, to the microsecond, so float noise
+        can't make a gap of exactly that length too long. ``False`` for the
+        last.
+    """
+    gaps = [
+        _offset(later.start_seconds, earlier.end_seconds) <= SHORT_GAP_SECONDS
+        for earlier, later in itertools.pairwise(labeled)
+    ]
+    return [*gaps, False] if labeled else []
 
 
 @dataclass(frozen=True)
