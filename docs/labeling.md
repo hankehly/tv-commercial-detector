@@ -1,6 +1,12 @@
 # Labeling a recording
 
-How to write the label file for one recording, so the benchmark ([#7](https://github.com/hankehly/tv-commercial-detector/issues/7)) knows where its commercial breaks are. What counts as a commercial break is set by the [glossary](../GLOSSARY.md) and [ADR 0002](adr/0002-what-counts-as-a-commercial-break.md): everything around the main program (commercials, promos, sponsor credits, station IDs, next-episode previews and coming-up-next cards). In-program advertising and whole-slot shopping programs count as program.
+How to write the label file for one recording, so the benchmark ([#7](https://github.com/hankehly/tv-commercial-detector/issues/7)) knows where its commercial breaks are. What counts as a commercial break is set by the [glossary](../GLOSSARY.md) and [ADR 0002](adr/0002-what-counts-as-a-commercial-break.md): a run of commercials, meaning advertising from someone other than the channel.
+
+| On air | Label it as |
+|---|---|
+| Commercials, including public-service spots such as ACジャパン | Commercial break |
+| What the channel airs itself: promos, the channel's own campaign spots, sponsor credits (full-screen or laid over the program), station IDs, next-episode previews, coming-up-next cards | Program, wherever it sits. Between two commercials, end one commercial break before it and start the next after it, however short the gap |
+| In-program advertising and whole-slot shopping programs | Program |
 
 ## The labeling page
 

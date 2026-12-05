@@ -7,35 +7,35 @@ Telling commercial breaks apart from programs in Japanese TV broadcasts, live or
 ### Broadcast content
 
 **Program**:
-The main program on air: the dramas, news, variety and other content listed in the TV guide, from its opening to the end of its own ending (theme song and ending credits). In-program advertising and shopping programs that fill a whole time slot (通販番組) count as program too. Everything else on air is part of a commercial break.
+Everything on air that is not a commercial break: the dramas, news, variety and other content listed in the TV guide, and what the channel itself airs around them (promos, sponsor credits, station IDs, next-episode previews and coming-up-next cards). In-program advertising and shopping programs that fill a whole time slot (通販番組) count as program too.
 _Avoid_: show, main content
 
 **Commercial**:
-A single advertising spot, usually 15 or 30 seconds long. Includes spots from a program's sponsors (タイムCM), from other advertisers (スポットCM) and from public-service campaigns such as ACジャパン.
+A single advertising spot from an advertiser other than the channel, usually 15 or 30 seconds long. Includes spots from a program's sponsors (タイムCM), from other advertisers (スポットCM) and from public-service campaigns such as ACジャパン. A spot in which the channel advertises itself is a promo, not a commercial.
 _Avoid_: ad, advert, CM, spot
 
 **Commercial break**:
-A continuous run of everything on air between two parts of a program, or between two programs: commercials, promos, sponsor credits, station IDs, next-episode previews and coming-up-next cards.
+A continuous run of commercials, from the first picture of its first commercial to the first picture after its last one. Nothing else belongs to it: when the channel airs something of its own between two commercials (a promo, sponsor credit or station ID), one commercial break ends before it and the next starts after it.
 _Avoid_: break, ad break, CM break, non-program
 
 **Promo**:
-A spot advertising the channel's other programs, events or films (番宣). Part of a commercial break.
+A spot in which the channel advertises itself: its other programs (番宣), events, campaigns or films. Counts as program, wherever it sits.
 _Avoid_: trailer, teaser
 
 **Station ID**:
-A short channel identification or jingle. Part of a commercial break, wherever it sits.
+A short channel identification or jingle. Counts as program, wherever it sits.
 _Avoid_: ident, bumper
 
 **Sponsor credit**:
-A card naming a program's sponsors (提供クレジット, "この番組は…の提供でお送りします"). Part of a commercial break whenever it is on screen, even when it is laid over the program.
+A card naming a program's sponsors (提供クレジット, "この番組は…の提供でお送りします"). Counts as program, whether it fills the screen or is laid over the program.
 _Avoid_: sponsor card, billboard
 
 **Next-episode preview**:
-A short look at the program's next episode (次回予告), shown after the program has ended. Part of a commercial break.
+A short look at the program's next episode (次回予告), shown after the program has ended. Counts as program, wherever it sits.
 _Avoid_: trailer
 
 **Coming-up-next card**:
-A short card announcing the program that starts next (「このあとは」). Part of a commercial break.
+A short card announcing the program that starts next (「このあとは」). Counts as program, wherever it sits.
 
 **In-program advertising**:
 Advertising that is part of the program itself, such as a segment marked「PR」 or product placement. Counts as program.

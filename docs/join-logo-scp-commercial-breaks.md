@@ -2,6 +2,8 @@
 
 Research note for the benchmark in [#7](https://github.com/hankehly/tv-commercial-detector/issues/7). It compares join_logo_scp's idea of a commercial break with ours ([ADR 0002](adr/0002-what-counts-as-a-commercial-break.md), [glossary](../GLOSSARY.md)), and asks whether its output says enough for an adapter to convert its results to our definition.
 
+> **Written against the previous rule.** When this note was written, everything around the main program counted as a commercial break. Since 5 December 2026, [ADR 0002](adr/0002-what-counts-as-a-commercial-break.md) counts only commercials. What this note says join_logo_scp does still holds. Its "Ours", "Same?" and benchmark columns in section 1, and the three differences in the TL;DR, do not: for a promo, sponsor credit, station ID, preview or coming-up-next card the verdict flips. Where join_logo_scp keeps the piece it now agrees with us, and where it cuts the piece it now differs.
+
 Everything here comes from reading code, bundled docs and bundled settings. Nothing was run. The versions are the ones `jlse` runs: tobitti0/JoinLogoScpTrialSetLinux at `aabb505` builds join_logo_scp v4.0 from tobitti0's fork at `646a0fd`, and runs the `jlse` scripts, settings and JL command files from tobitti0/join_logo_scp_trial at `c38e970` ([TrialSet .gitmodules], [Dockerfile L12-29], [docker-compose.yml L12-17], [TrialSet README L21-27], [fork README L3-4]). Yobibi's current upstream (v5.1.1, `4107b3e`) has the same section kinds, the same keep-or-cut rule and the same defaults in `JL_標準.txt` ([upstream JlsDataset.cpp L3267-3290], [upstream JL_標準.txt L33-35]). No secondary sources were needed.
 
 ## TL;DR
