@@ -36,16 +36,50 @@ def test_it_reads_each_pictures_score_by_its_time() -> None:
     text = (
         "frame:0    pts:0       pts_time:0\n"
         "lavfi.scene_score=0.000000\n"
-        "frame:1    pts:1001    pts_time:0.0333667\n"
+        "frame:1    pts:33367   pts_time:0.033367\n"
         "lavfi.scene_score=0.105574\n"
         # The recording skips picture 2: the next one printed is picture 3.
-        "frame:2    pts:3003    pts_time:0.1001\n"
+        "frame:2    pts:100100  pts_time:0.1001\n"
         "lavfi.scene_score=0.5\n"
     )
 
     scores = read_scores(text, FRAME_RATE)
 
     assert scores.tolist() == [0.0, 0.105574, 0.0, 0.5]
+
+
+def test_pictures_past_10000_seconds_keep_their_own_numbers() -> None:
+    # Pictures 299711 to 299713, which an ffmpeg that rounds would all print
+    # as 10000.4 s.
+    text = (
+        "frame:299711 pts:10000356967 pts_time:10000.356967\n"
+        "lavfi.scene_score=0.01\n"
+        "frame:299712 pts:10000390333 pts_time:10000.390333\n"
+        "lavfi.scene_score=0.9\n"
+        "frame:299713 pts:10000423700 pts_time:10000.4237\n"
+        "lavfi.scene_score=0.02\n"
+    )
+
+    scores = read_scores(text, FRAME_RATE)
+
+    assert len(scores) == 299714
+    assert scores[299711:].tolist() == [0.01, 0.9, 0.02]
+
+
+def test_an_ffmpeg_that_rounds_the_times_it_prints_is_an_error() -> None:
+    text = "frame:299712 pts:10000390333 pts_time:10000.4\nlavfi.scene_score=0.9\n"
+
+    with pytest.raises(TransitionError, match="use ffmpeg 7.0 or later"):
+        read_scores(text, FRAME_RATE)
+
+
+def test_two_pictures_on_one_number_keep_the_higher_score() -> None:
+    text = (
+        "frame:0 pts:0 pts_time:0\nlavfi.scene_score=0.8\n"
+        "frame:1 pts:1000 pts_time:0.001\nlavfi.scene_score=0.1\n"
+    )
+
+    assert read_scores(text, FRAME_RATE).tolist() == [0.8]
 
 
 def test_no_printed_pictures_gives_no_scores() -> None:

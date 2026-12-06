@@ -46,6 +46,14 @@ anywhere else."""
 
 _UNREADABLE = "ffmpeg printed a line that can't be read"
 
+MICROSECONDS = 1_000_000
+"""ffmpeg is told to count each picture's time in millionths of a second
+(``settb=AVTB``), so its time comes as a whole number and is never rounded."""
+
+ROUNDED_BY_MORE_THAN_SECONDS = 0.001
+"""A printed time further than this from the whole-number one means ffmpeg
+rounds the times it prints, as versions before 7.0 do past 10,000 seconds."""
+
 Silence = tuple[float, float]
 """The start and end of one silence, in seconds from the start of the recording."""
 
@@ -157,7 +165,7 @@ def measure(recording: Path, frame_rate: float) -> Measurements:
     # ffmpeg writes its measurements to two files, named without a folder so no
     # path has to be escaped inside the filter: it runs in a folder of its own.
     filters = (
-        f"[0:v:0]scale={width}:{height}:flags=fast_bilinear,"
+        f"[0:v:0]settb=AVTB,scale={width}:{height}:flags=fast_bilinear,"
         "select='gte(scene,0)',metadata=print:file=pictures.txt[pictures];"
         f"[0:a:0]silencedetect=noise={SILENCE_BELOW_DB}dB:"
         f"d={SILENCE_AT_LEAST_SECONDS},ametadata=print:file=sound.txt[sound]"
@@ -198,42 +206,55 @@ def read_scores(text: str, frame_rate: float) -> np.ndarray:
 
     A picture is numbered by its time, as the labeling page numbers it, not by
     its place in the file, so a recording that skips a picture stays in step.
+    The time is read from the whole number of millionths of a second, not from
+    the seconds printed beside it, which an older ffmpeg rounds.
 
     Parameters
     ----------
     text : str
-        Pairs of lines such as ``frame:2 pts:2002 pts_time:0.0667333`` and
-        ``lavfi.scene_score=0.002417``.
+        Pairs of lines such as ``frame:2 pts:66733 pts_time:0.066733`` and
+        ``lavfi.scene_score=0.002417``, with ``pts`` in millionths of a second.
     frame_rate : float
         The recording's frame rate, in pictures per second.
 
     Returns
     -------
     np.ndarray
-        The score of each picture, by picture number; 0 for a skipped one.
+        The score of each picture, by picture number; 0 for a skipped one. Of
+        two pictures that land on one number, the higher score is kept.
 
     Raises
     ------
     TransitionError
-        If a line can't be read.
+        If a line can't be read, or the printed seconds show that ffmpeg rounds
+        the times it prints. It prints silences the same way, and those have no
+        whole-number time to fall back on, so they would be off by up to 0.05 s.
     """
     numbers: list[int] = []
     values: list[float] = []
-    seconds: float | None = None
+    pts: int | None = None
     try:
         for line in text.splitlines():
             if line.startswith("frame:"):
-                seconds = float(line.rsplit("pts_time:", 1)[1])
-            elif line.startswith("lavfi.scene_score=") and seconds is not None:
-                numbers.append(round(seconds * frame_rate))
+                pts = int(line.split("pts:", 1)[1].split()[0])
+                printed = float(line.rsplit("pts_time:", 1)[1])
+                if abs(printed - pts / MICROSECONDS) > ROUNDED_BY_MORE_THAN_SECONDS:
+                    raise TransitionError(
+                        f"this ffmpeg rounds the times it prints ({printed} s "
+                        f"for {pts / MICROSECONDS} s), so silences past 10,000 "
+                        "s would be found in the wrong place: use ffmpeg 7.0 "
+                        "or later"
+                    )
+            elif line.startswith("lavfi.scene_score=") and pts is not None:
+                numbers.append(round(pts * frame_rate / MICROSECONDS))
                 values.append(float(line.split("=", 1)[1]))
-                seconds = None
+                pts = None
     except (IndexError, ValueError) as error:
         raise TransitionError(f"{_UNREADABLE}: {line}") from error
     if not numbers or min(numbers) < 0:
         return np.zeros(0)
     scores = np.zeros(max(numbers) + 1)
-    scores[numbers] = values
+    np.maximum.at(scores, numbers, values)
     return scores
 
 
