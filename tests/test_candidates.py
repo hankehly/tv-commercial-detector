@@ -1041,7 +1041,7 @@ def test_settling_boundary_holds_at_fractional_label_times(
 @pytest.mark.parametrize(
     ("script", "entry_median"),
     [
-        # Stays in the commercial break through the gap.
+        # Stays in the commercial break through the bridge.
         ([(PROGRAM, 1.0), (CB, 60.0), (PROGRAM, 300.0)], 0.0),
         # Leaves 7 s after the first one ends, back 2 s after the second
         # starts: entry delays 0 and 2 s, median 1 s.
@@ -1057,12 +1057,12 @@ def test_settling_boundary_holds_at_fractional_label_times(
         ),
     ],
 )
-def test_exit_before_a_short_gap_is_not_measured(
+def test_exit_before_a_bridge_is_not_measured(
     recording_set: RecordingSet,
     script: list[tuple[State, float]],
     entry_median: float,
 ) -> None:
-    # Labels 60 to 180 s and 190 to 300 s: a 10 s gap, short enough to forgive.
+    # Labels 60 to 180 s and 190 to 300 s: a 10 s bridge.
     # Whatever the candidate does after 180 s, the first commercial break has
     # no exit delay and is left out of the exit count; the second is left on
     # time at 300 s. Entry into the second is still measured from 190 s.
@@ -1097,14 +1097,14 @@ def test_exit_before_a_short_gap_is_not_measured(
     assert overall["false_flips_per_hour"]["value"] == 0.0
 
 
-def test_changes_of_state_during_a_short_gap_are_not_false_flips(
+def test_changes_of_state_during_a_bridge_are_not_false_flips(
     recording_set: RecordingSet,
 ) -> None:
-    # Labels 60 to 180 s and 190 to 300 s: a 10 s gap. In the gap the candidate
+    # Labels 60 to 180 s and 190 to 300 s: a 10 s bridge. In the bridge the candidate
     # reports the program at 182 s, UNKNOWN at 184 s, a commercial break again
     # at 187 s (3 s before the next one starts), the program at 189.8 s and
     # the commercial break at 190.5 s. None of that is a false flip. The
-    # UNKNOWN at 1000 s, long after the gap, still is: 1 in 1 h.
+    # UNKNOWN at 1000 s, long after the bridge, still is: 1 in 1 h.
     # Entry into the second commercial break is measured from 190 s, where
     # the state is the program: 0.5 s. With 0 s for the first, median 0.25 s.
     recording_set.add(
@@ -1146,7 +1146,7 @@ def test_changes_of_state_during_a_short_gap_are_not_false_flips(
     ("next_start", "exits_counted", "false_flips"),
     [("00:01:15.4", 1, 0.0), ("00:01:15.5", 2, 1.0)],
 )
-def test_gap_of_exactly_15_s_is_short_and_one_of_15_1_s_is_not(
+def test_15_s_between_commercial_breaks_is_a_bridge_and_15_1_s_is_not(
     recording_set: RecordingSet,
     next_start: str,
     exits_counted: int,
@@ -1154,11 +1154,11 @@ def test_gap_of_exactly_15_s_is_short_and_one_of_15_1_s_is_not(
 ) -> None:
     # The first commercial break ends at 60.4 s. The candidate reports the
     # program at 62.4 s and a commercial break again at 72.4 s.
-    # Next one at 75.4 s: the gap is 15.0 s, though float arithmetic makes
-    # 75.4 - 60.4 a hair more. It is forgiven: only the second exit counts,
-    # and coming back early is no false flip.
-    # Next one at 75.5 s: the gap is 15.1 s and is scored as ever. Both exits
-    # count, and coming back 3.1 s early is a false flip.
+    # Next one at 75.4 s: 15.0 s of program between them, though float
+    # arithmetic makes 75.4 - 60.4 a hair more. It is a bridge, forgiven:
+    # only the second exit counts, and coming back early is no false flip.
+    # Next one at 75.5 s: 15.1 s between them is no bridge, scored as ever.
+    # Both exits count, and coming back 3.1 s early is a false flip.
     recording_set.add(
         "a.mp4", 3600.0, [("00:00:30", "00:01:00.4"), (next_start, "00:03:00")]
     )
@@ -1185,11 +1185,11 @@ def test_gap_of_exactly_15_s_is_short_and_one_of_15_1_s_is_not(
     assert overall["false_flips_per_hour"]["value"] == false_flips
 
 
-def test_candidate_that_leaves_in_a_short_gap_and_never_comes_back_misses_the_next(
+def test_candidate_that_leaves_in_a_bridge_and_never_comes_back_misses_the_next(
     recording_set: RecordingSet,
 ) -> None:
-    # Labels 60 to 180 s and 190 to 300 s: a 10 s gap. The candidate reports
-    # the program at 182 s and nothing after. Forgiving the gap doesn't excuse
+    # Labels 60 to 180 s and 190 to 300 s: a 10 s bridge. The candidate reports
+    # the program at 182 s and nothing after. Forgiving the bridge doesn't excuse
     # the second commercial break: it is missed, which counts as an entry
     # delay over 5 s. No exit is left to count: the first isn't measured and
     # the second was never entered.
@@ -1218,14 +1218,14 @@ def test_candidate_that_leaves_in_a_short_gap_and_never_comes_back_misses_the_ne
     assert overall["false_flips_per_hour"]["value"] == 0.0
 
 
-def test_forgiving_a_short_gap_stops_where_the_gap_ends(
+def test_forgiving_a_bridge_stops_where_the_bridge_ends(
     recording_set: RecordingSet,
 ) -> None:
-    # Labels 60 to 180 s and 190 to 300 s: a 10 s gap. The candidate reports
+    # Labels 60 to 180 s and 190 to 300 s: a 10 s bridge. The candidate reports
     # the program at 182 s, then a commercial break at 189.7 s, which is
     # within 0.5 s of the labeled start and so on time: entry delay 0, and
     # settled from there. Dropping back to the program at 189.9 s is still in
-    # the gap and forgiven. UNKNOWN at 191 s is after the gap: a false flip.
+    # the bridge and forgiven. UNKNOWN at 191 s is after the bridge: a false flip.
     recording_set.add(
         "a.mp4", 3600.0, [("00:01:00", "00:03:00"), ("00:03:10", "00:05:00")]
     )
@@ -1255,11 +1255,11 @@ def test_forgiving_a_short_gap_stops_where_the_gap_ends(
     }
 
 
-def test_change_in_a_short_gap_is_forgiven_even_before_a_very_short_commercial_break(
+def test_change_in_a_bridge_is_forgiven_even_before_a_very_short_commercial_break(
     recording_set: RecordingSet,
 ) -> None:
     # Labels 60 to 180 s and 190 to 190.3 s. The candidate leaves at 182 s and
-    # reports a commercial break at 189.9 s, in the last moments of the gap.
+    # reports a commercial break at 189.9 s, in the last moments of the bridge.
     # That is no false flip, even though 0.5 s before the second labeled end
     # is already past.
     recording_set.add(
@@ -1284,10 +1284,10 @@ def test_change_in_a_short_gap_is_forgiven_even_before_a_very_short_commercial_b
     assert overall["false_flips_per_hour"]["value"] == 0.0
 
 
-def test_two_short_gaps_in_a_row_are_both_forgiven(
+def test_two_bridges_in_a_row_are_both_forgiven(
     recording_set: RecordingSet,
 ) -> None:
-    # Labels 60 to 120 s, 130 to 200 s and 210 to 300 s, with a 10 s gap after
+    # Labels 60 to 120 s, 130 to 200 s and 210 to 300 s, with a 10 s bridge after
     # each of the first two. The candidate stays in the commercial break from
     # 60 s until 303 s. Only the last exit is measured: 3 s. All three are
     # entered on time.
@@ -1315,12 +1315,12 @@ def test_two_short_gaps_in_a_row_are_both_forgiven(
     assert overall["false_flips_per_hour"]["value"] == 0.0
 
 
-def test_short_gap_after_a_commercial_break_under_way_at_the_start(
+def test_bridge_after_a_commercial_break_under_way_at_the_start(
     recording_set: RecordingSet,
 ) -> None:
     # Labels 0 to 60 s and 70 to 180 s. The candidate reports a commercial
     # break from 0 s and the program at 181 s. The first one has no entry
-    # delay, being under way, and no exit delay, being before a short gap.
+    # delay, being under way, and no exit delay, being before a bridge.
     # The second is entered at once and left 1 s late.
     recording_set.add(
         "a.mp4", 3600.0, [("00:00:00", "00:01:00"), ("00:01:10", "00:03:00")]
@@ -1340,12 +1340,12 @@ def test_short_gap_after_a_commercial_break_under_way_at_the_start(
     assert overall["false_flips_per_hour"]["value"] == 0.0
 
 
-def test_short_gap_comes_before_the_exit_rule_for_the_end_of_the_recording(
+def test_bridge_comes_before_the_exit_rule_for_the_end_of_the_recording(
     recording_set: RecordingSet,
 ) -> None:
     # A 200 s recording labeled 60 to 196 s and 198 to 200 s. The first ends
     # in the last 5 s, where an exit counts only if the program is reported
-    # before the recording ends, as it is here at 196.5 s. But a 2 s gap
+    # before the recording ends, as it is here at 196.5 s. But a 2 s bridge
     # follows it, so its exit isn't counted at all. The second starts in the
     # last 5 s and is left out of every measure.
     recording_set.add(
@@ -1368,7 +1368,7 @@ def test_short_gap_comes_before_the_exit_rule_for_the_end_of_the_recording(
     }
 
 
-def test_commercial_break_missed_before_a_short_gap_stays_missed(
+def test_commercial_break_missed_before_a_bridge_stays_missed(
     recording_set: RecordingSet,
 ) -> None:
     # Labels 60 to 180 s and 190 to 300 s. The candidate reports nothing but
