@@ -443,3 +443,232 @@ def test_run_command_stops_when_the_recording_set_has_errors(
     assert f"ERROR {missing}: data folder does not exist" in log
     assert "ERROR Fix the errors above before running the benchmark." in log
     assert not missing.exists()
+
+
+@pytest.mark.parametrize(
+    "reported",
+    [
+        # One commercial break across the bridge.
+        [(60.0, 300.0)],
+        # Two pieces split inside the bridge: the first ends 4 s into it, the
+        # second starts 3 s before it ends.
+        [(60.0, 184.0), (187.0, 300.0)],
+        # Two pieces that match the labels exactly.
+        [(60.0, 180.0), (190.0, 300.0)],
+    ],
+)
+def test_edges_a_look_ahead_detector_puts_in_or_across_a_bridge_are_not_measured(
+    recording_set: RecordingSet, reported: list[tuple[float, float]]
+) -> None:
+    # Labels 60 to 180 s and 190 to 300 s: a 10 s bridge.
+    # Only the outer edges are measured: the start of the first labeled
+    # commercial break and the end of the second, both exact. Nothing is
+    # missed and nothing is a false flip.
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:01:00", "00:03:00"), ("00:03:10", "00:05:00")]
+    )
+    detector = FakeDetector("fake", {"a.mp4": reported})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    one = {"commercial_breaks": 1}
+    assert overall == {
+        "missed_commercial_breaks": {"value": 0, "based_on": {"commercial_breaks": 2}},
+        "false_flips_per_hour": {"value": 0.0, "based_on": {"hours": 1.0}},
+        "start_offset_median_size": {"value": 0.0, "based_on": one},
+        "start_offset_p95_size": {"value": 0.0, "based_on": one},
+        "start_offset_median": {"value": 0.0, "based_on": one},
+        "end_offset_median_size": {"value": 0.0, "based_on": one},
+        "end_offset_p95_size": {"value": 0.0, "based_on": one},
+        "end_offset_median": {"value": 0.0, "based_on": one},
+    }
+
+
+def test_edge_reported_well_before_a_bridge_is_still_measured(
+    recording_set: RecordingSet,
+) -> None:
+    # Labels 60 to 180 s and 190 to 300 s: a 10 s bridge. The first reported
+    # piece ends at 175 s, 5 s before the labeled end and outside the bridge, so
+    # that end offset counts: -5 s. The second starts at 190 s, where the bridge
+    # ends, so its start isn't measured.
+    # Start offsets: 0 for the first labeled one only. End offsets: -5 and 0,
+    # so sizes 0 and 5: median 2.5, 95th percentile 0.95 of the way to 5.
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:01:00", "00:03:00"), ("00:03:10", "00:05:00")]
+    )
+    detector = FakeDetector("fake", {"a.mp4": [(60.0, 175.0), (190.0, 300.0)]})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    one, two = {"commercial_breaks": 1}, {"commercial_breaks": 2}
+    assert overall == {
+        "missed_commercial_breaks": {"value": 0, "based_on": two},
+        "false_flips_per_hour": {"value": 0.0, "based_on": {"hours": 1.0}},
+        "start_offset_median_size": {"value": 0.0, "based_on": one},
+        "start_offset_p95_size": {"value": 0.0, "based_on": one},
+        "start_offset_median": {"value": 0.0, "based_on": one},
+        "end_offset_median_size": {"value": 2.5, "based_on": two},
+        "end_offset_p95_size": {"value": pytest.approx(4.75), "based_on": two},
+        "end_offset_median": {"value": -2.5, "based_on": two},
+    }
+
+
+def test_pieces_far_from_a_bridge_get_their_inner_edges_measured(
+    recording_set: RecordingSet,
+) -> None:
+    # Labels 60 to 180 s and 190 to 300 s: a 10 s bridge. The detector reports
+    # only the first 10 s of the first commercial break and the last 10 s of
+    # the second. Forgiving the bridge doesn't hide that: the first ends 110 s
+    # early and the second starts 100 s late.
+    # Start offsets 0 and +100: median +50. End offsets -110 and 0: median -55.
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:01:00", "00:03:00"), ("00:03:10", "00:05:00")]
+    )
+    detector = FakeDetector("fake", {"a.mp4": [(60.0, 70.0), (290.0, 300.0)]})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    two = {"commercial_breaks": 2}
+    assert overall["start_offset_median"] == {"value": 50.0, "based_on": two}
+    assert overall["end_offset_median"] == {"value": -55.0, "based_on": two}
+    assert overall["missed_commercial_breaks"]["value"] == 0
+    assert overall["false_flips_per_hour"]["value"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("labels", "reported", "measured"),
+    [
+        # The first piece ends exactly 0.5 s before the bridge starts at 64.4 s:
+        # still in the bridge, though float arithmetic makes 63.9 - 64.4 a hair
+        # more than 0.5 s early.
+        (
+            [("00:00:30", "00:01:04.4"), ("00:01:14.4", "00:03:00")],
+            [(30.0, 63.9), (74.4, 180.0)],
+            1,
+        ),
+        # The second piece starts exactly 0.5 s after the bridge ends at 127.8 s:
+        # still in the bridge, though float arithmetic makes 128.3 - 127.8 a hair
+        # more than 0.5 s late.
+        (
+            [("00:01:00", "00:02:00"), ("00:02:07.8", "00:04:00")],
+            [(60.0, 120.0), (128.3, 240.0)],
+            1,
+        ),
+        # 0.6 s outside the bridge on each side: measured, -0.6 s and +0.6 s.
+        (
+            [("00:00:30", "00:01:04.4"), ("00:01:14.4", "00:03:00")],
+            [(30.0, 63.8), (75.0, 180.0)],
+            2,
+        ),
+    ],
+)
+def test_bridge_reaches_half_a_second_past_each_of_its_ends_for_edge_offsets(
+    recording_set: RecordingSet,
+    labels: list[tuple[str, str]],
+    reported: list[tuple[float, float]],
+    measured: int,
+) -> None:
+    recording_set.add("a.mp4", 3600.0, labels)
+    detector = FakeDetector("fake", {"a.mp4": reported})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["start_offset_median"]["based_on"] == {"commercial_breaks": measured}
+    assert overall["end_offset_median"]["based_on"] == {"commercial_breaks": measured}
+    assert overall["false_flips_per_hour"]["value"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("next_start", "measured", "start_median", "end_median"),
+    [
+        # 15.0 s between them is a bridge: only the outer edges count, both
+        # exact.
+        ("00:01:15.4", 1, 0.0, 0.0),
+        # 15.1 s between them is no bridge, scored as ever. Starts 0 and
+        # 30 - 75.5: median -22.75. Ends 180 - 60.4 and 0: median 59.8.
+        ("00:01:15.5", 2, -22.75, 59.8),
+    ],
+)
+def test_look_ahead_15_s_between_commercial_breaks_is_a_bridge_and_15_1_s_is_not(
+    recording_set: RecordingSet,
+    next_start: str,
+    measured: int,
+    start_median: float,
+    end_median: float,
+) -> None:
+    # The first commercial break is labeled 30 to 60.4 s and the detector
+    # reports one commercial break from 30 to 180 s, across the bridge.
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:00:30", "00:01:00.4"), (next_start, "00:03:00")]
+    )
+    detector = FakeDetector("fake", {"a.mp4": [(30.0, 180.0)]})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    based_on = {"commercial_breaks": measured}
+    assert overall["start_offset_median"] == {
+        "value": start_median,
+        "based_on": based_on,
+    }
+    assert overall["end_offset_median"] == {"value": end_median, "based_on": based_on}
+
+
+def test_one_reported_commercial_break_across_two_bridges_in_a_row(
+    recording_set: RecordingSet,
+) -> None:
+    # Labels 60 to 120 s, 130 to 200 s and 210 to 300 s, with a 10 s bridge after
+    # each of the first two. One reported commercial break from 58 to 301 s
+    # matches all three. Only its outer edges are measured: 2 s early against
+    # the first labeled start, 1 s late against the last labeled end.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:01:00", "00:02:00"), ("00:02:10", "00:03:20"), ("00:03:30", "00:05:00")],
+    )
+    detector = FakeDetector("fake", {"a.mp4": [(58.0, 301.0)]})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    one = {"commercial_breaks": 1}
+    assert overall["start_offset_median"] == {"value": -2.0, "based_on": one}
+    assert overall["end_offset_median"] == {"value": 1.0, "based_on": one}
+    assert overall["missed_commercial_breaks"] == {
+        "value": 0,
+        "based_on": {"commercial_breaks": 3},
+    }
+    assert overall["false_flips_per_hour"]["value"] == 0.0
+
+
+def test_commercial_break_a_look_ahead_detector_misses_before_a_bridge(
+    recording_set: RecordingSet,
+) -> None:
+    # Labels 60 to 180 s and 190 to 300 s. The detector reports only 187 to
+    # 300 s. The first labeled commercial break is missed. The reported start
+    # is in the bridge, so it isn't measured; the end is exact.
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:01:00", "00:03:00"), ("00:03:10", "00:05:00")]
+    )
+    detector = FakeDetector("fake", {"a.mp4": [(187.0, 300.0)]})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["missed_commercial_breaks"] == {
+        "value": 1,
+        "based_on": {"commercial_breaks": 2},
+    }
+    assert overall["start_offset_median"] == {
+        "value": None,
+        "based_on": {"commercial_breaks": 0},
+    }
+    assert overall["end_offset_median"] == {
+        "value": 0.0,
+        "based_on": {"commercial_breaks": 1},
+    }
+    assert overall["false_flips_per_hour"]["value"] == 0.0

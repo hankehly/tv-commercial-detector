@@ -1036,3 +1036,364 @@ def test_settling_boundary_holds_at_fractional_label_times(
 
     overall = scorecard["detectors"][0]["overall"]
     assert overall["false_flips_per_hour"]["value"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("script", "entry_median"),
+    [
+        # Stays in the commercial break through the bridge.
+        ([(PROGRAM, 1.0), (CB, 60.0), (PROGRAM, 300.0)], 0.0),
+        # Leaves 7 s after the first one ends, back 2 s after the second
+        # starts: entry delays 0 and 2 s, median 1 s.
+        (
+            [
+                (PROGRAM, 1.0),
+                (CB, 60.0),
+                (PROGRAM, 187.0),
+                (CB, 192.0),
+                (PROGRAM, 300.0),
+            ],
+            1.0,
+        ),
+    ],
+)
+def test_exit_before_a_bridge_is_not_measured(
+    recording_set: RecordingSet,
+    script: list[tuple[State, float]],
+    entry_median: float,
+) -> None:
+    # Labels 60 to 180 s and 190 to 300 s: a 10 s bridge.
+    # Whatever the candidate does after 180 s, the first commercial break has
+    # no exit delay and is left out of the exit count; the second is left on
+    # time at 300 s. Entry into the second is still measured from 190 s.
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:01:00", "00:03:00"), ("00:03:10", "00:05:00")]
+    )
+    candidate = FakeCandidate("fake", {"a.mp4": script})
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["exit_delay_within_limit"] == {
+        "value": 1.0,
+        "based_on": {"commercial_breaks": 1},
+    }
+    assert overall["exit_delay_median"] == {
+        "value": 0.0,
+        "based_on": {"commercial_breaks": 1},
+    }
+    assert overall["entry_delay_within_limit"] == {
+        "value": 1.0,
+        "based_on": {"commercial_breaks": 2},
+    }
+    assert overall["entry_delay_median"] == {
+        "value": entry_median,
+        "based_on": {"commercial_breaks": 2},
+    }
+    assert overall["missed_commercial_breaks"] == {
+        "value": 0,
+        "based_on": {"commercial_breaks": 2},
+    }
+    assert overall["false_flips_per_hour"]["value"] == 0.0
+
+
+def test_changes_of_state_during_a_bridge_are_not_false_flips(
+    recording_set: RecordingSet,
+) -> None:
+    # Labels 60 to 180 s and 190 to 300 s: a 10 s bridge. In the bridge the candidate
+    # reports the program at 182 s, UNKNOWN at 184 s, a commercial break again
+    # at 187 s (3 s before the next one starts), the program at 189.8 s and
+    # the commercial break at 190.5 s. None of that is a false flip. The
+    # UNKNOWN at 1000 s, long after the bridge, still is: 1 in 1 h.
+    # Entry into the second commercial break is measured from 190 s, where
+    # the state is the program: 0.5 s. With 0 s for the first, median 0.25 s.
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:01:00", "00:03:00"), ("00:03:10", "00:05:00")]
+    )
+    candidate = FakeCandidate(
+        "fake",
+        {
+            "a.mp4": [
+                (PROGRAM, 1.0),
+                (CB, 60.0),
+                (PROGRAM, 182.0),
+                (UNKNOWN, 184.0),
+                (CB, 187.0),
+                (PROGRAM, 189.8),
+                (CB, 190.5),
+                (PROGRAM, 300.0),
+                (UNKNOWN, 1000.0),
+                (PROGRAM, 1001.0),
+            ]
+        },
+    )
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["false_flips_per_hour"] == {
+        "value": 1.0,
+        "based_on": {"hours": 1.0},
+    }
+    assert overall["entry_delay_median"] == {
+        "value": 0.25,
+        "based_on": {"commercial_breaks": 2},
+    }
+    assert overall["missed_commercial_breaks"]["value"] == 0
+
+
+@pytest.mark.parametrize(
+    ("next_start", "exits_counted", "false_flips"),
+    [("00:01:15.4", 1, 0.0), ("00:01:15.5", 2, 1.0)],
+)
+def test_15_s_between_commercial_breaks_is_a_bridge_and_15_1_s_is_not(
+    recording_set: RecordingSet,
+    next_start: str,
+    exits_counted: int,
+    false_flips: float,
+) -> None:
+    # The first commercial break ends at 60.4 s. The candidate reports the
+    # program at 62.4 s and a commercial break again at 72.4 s.
+    # Next one at 75.4 s: 15.0 s of program between them, though float
+    # arithmetic makes 75.4 - 60.4 a hair more. It is a bridge, forgiven:
+    # only the second exit counts, and coming back early is no false flip.
+    # Next one at 75.5 s: 15.1 s between them is no bridge, scored as ever.
+    # Both exits count, and coming back 3.1 s early is a false flip.
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:00:30", "00:01:00.4"), (next_start, "00:03:00")]
+    )
+    candidate = FakeCandidate(
+        "fake",
+        {
+            "a.mp4": [
+                (PROGRAM, 1.0),
+                (CB, 30.0),
+                (PROGRAM, 62.4),
+                (CB, 72.4),
+                (PROGRAM, 180.0),
+            ]
+        },
+    )
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["exit_delay_within_limit"] == {
+        "value": 1.0,
+        "based_on": {"commercial_breaks": exits_counted},
+    }
+    assert overall["false_flips_per_hour"]["value"] == false_flips
+
+
+def test_candidate_that_leaves_in_a_bridge_and_never_comes_back_misses_the_next(
+    recording_set: RecordingSet,
+) -> None:
+    # Labels 60 to 180 s and 190 to 300 s: a 10 s bridge. The candidate reports
+    # the program at 182 s and nothing after. Forgiving the bridge doesn't excuse
+    # the second commercial break: it is missed, which counts as an entry
+    # delay over 5 s. No exit is left to count: the first isn't measured and
+    # the second was never entered.
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:01:00", "00:03:00"), ("00:03:10", "00:05:00")]
+    )
+    candidate = FakeCandidate(
+        "fake", {"a.mp4": [(PROGRAM, 1.0), (CB, 60.0), (PROGRAM, 182.0)]}
+    )
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["missed_commercial_breaks"] == {
+        "value": 1,
+        "based_on": {"commercial_breaks": 2},
+    }
+    assert overall["entry_delay_within_limit"] == {
+        "value": 0.5,
+        "based_on": {"commercial_breaks": 2},
+    }
+    assert overall["exit_delay_within_limit"] == {
+        "value": None,
+        "based_on": {"commercial_breaks": 0},
+    }
+    assert overall["false_flips_per_hour"]["value"] == 0.0
+
+
+def test_forgiving_a_bridge_stops_where_the_bridge_ends(
+    recording_set: RecordingSet,
+) -> None:
+    # Labels 60 to 180 s and 190 to 300 s: a 10 s bridge. The candidate reports
+    # the program at 182 s, then a commercial break at 189.7 s, which is
+    # within 0.5 s of the labeled start and so on time: entry delay 0, and
+    # settled from there. Dropping back to the program at 189.9 s is still in
+    # the bridge and forgiven. UNKNOWN at 191 s is after the bridge: a false flip.
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:01:00", "00:03:00"), ("00:03:10", "00:05:00")]
+    )
+    candidate = FakeCandidate(
+        "fake",
+        {
+            "a.mp4": [
+                (PROGRAM, 1.0),
+                (CB, 60.0),
+                (PROGRAM, 182.0),
+                (CB, 189.7),
+                (PROGRAM, 189.9),
+                (UNKNOWN, 191.0),
+                (CB, 192.0),
+                (PROGRAM, 300.0),
+            ]
+        },
+    )
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["false_flips_per_hour"]["value"] == 1.0
+    assert overall["entry_delay_median"] == {
+        "value": 0.0,
+        "based_on": {"commercial_breaks": 2},
+    }
+
+
+def test_change_in_a_bridge_is_forgiven_even_before_a_very_short_commercial_break(
+    recording_set: RecordingSet,
+) -> None:
+    # Labels 60 to 180 s and 190 to 190.3 s. The candidate leaves at 182 s and
+    # reports a commercial break at 189.9 s, in the last moments of the bridge.
+    # That is no false flip, even though 0.5 s before the second labeled end
+    # is already past.
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:01:00", "00:03:00"), ("00:03:10", "00:03:10.3")]
+    )
+    candidate = FakeCandidate(
+        "fake",
+        {
+            "a.mp4": [
+                (PROGRAM, 1.0),
+                (CB, 60.0),
+                (PROGRAM, 182.0),
+                (CB, 189.9),
+                (PROGRAM, 190.3),
+            ]
+        },
+    )
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["false_flips_per_hour"]["value"] == 0.0
+
+
+def test_two_bridges_in_a_row_are_both_forgiven(
+    recording_set: RecordingSet,
+) -> None:
+    # Labels 60 to 120 s, 130 to 200 s and 210 to 300 s, with a 10 s bridge after
+    # each of the first two. The candidate stays in the commercial break from
+    # 60 s until 303 s. Only the last exit is measured: 3 s. All three are
+    # entered on time.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:01:00", "00:02:00"), ("00:02:10", "00:03:20"), ("00:03:30", "00:05:00")],
+    )
+    candidate = FakeCandidate(
+        "fake", {"a.mp4": [(PROGRAM, 1.0), (CB, 60.0), (PROGRAM, 303.0)]}
+    )
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["exit_delay_median"] == {
+        "value": 3.0,
+        "based_on": {"commercial_breaks": 1},
+    }
+    assert overall["entry_delay_median"] == {
+        "value": 0.0,
+        "based_on": {"commercial_breaks": 3},
+    }
+    assert overall["missed_commercial_breaks"]["value"] == 0
+    assert overall["false_flips_per_hour"]["value"] == 0.0
+
+
+def test_bridge_after_a_commercial_break_under_way_at_the_start(
+    recording_set: RecordingSet,
+) -> None:
+    # Labels 0 to 60 s and 70 to 180 s. The candidate reports a commercial
+    # break from 0 s and the program at 181 s. The first one has no entry
+    # delay, being under way, and no exit delay, being before a bridge.
+    # The second is entered at once and left 1 s late.
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:00:00", "00:01:00"), ("00:01:10", "00:03:00")]
+    )
+    candidate = FakeCandidate("fake", {"a.mp4": [(CB, 0.0), (PROGRAM, 181.0)]})
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    one = {"commercial_breaks": 1}
+    assert overall["entry_delay_median"] == {"value": 0.0, "based_on": one}
+    assert overall["exit_delay_median"] == {"value": 1.0, "based_on": one}
+    assert overall["missed_commercial_breaks"] == {
+        "value": 0,
+        "based_on": {"commercial_breaks": 2},
+    }
+    assert overall["false_flips_per_hour"]["value"] == 0.0
+
+
+def test_bridge_comes_before_the_exit_rule_for_the_end_of_the_recording(
+    recording_set: RecordingSet,
+) -> None:
+    # A 200 s recording labeled 60 to 196 s and 198 to 200 s. The first ends
+    # in the last 5 s, where an exit counts only if the program is reported
+    # before the recording ends, as it is here at 196.5 s. But a 2 s bridge
+    # follows it, so its exit isn't counted at all. The second starts in the
+    # last 5 s and is left out of every measure.
+    recording_set.add(
+        "a.mp4", 200.0, [("00:01:00", "00:03:16"), ("00:03:18", "00:03:20")]
+    )
+    candidate = FakeCandidate(
+        "fake", {"a.mp4": [(PROGRAM, 1.0), (CB, 60.0), (PROGRAM, 196.5)]}
+    )
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["exit_delay_within_limit"] == {
+        "value": None,
+        "based_on": {"commercial_breaks": 0},
+    }
+    assert overall["missed_commercial_breaks"] == {
+        "value": 0,
+        "based_on": {"commercial_breaks": 1},
+    }
+
+
+def test_commercial_break_missed_before_a_bridge_stays_missed(
+    recording_set: RecordingSet,
+) -> None:
+    # Labels 60 to 180 s and 190 to 300 s. The candidate reports nothing but
+    # the program until 192 s, so the first commercial break is missed. The
+    # second is entered 2 s late and left on time; it is the only exit.
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:01:00", "00:03:00"), ("00:03:10", "00:05:00")]
+    )
+    candidate = FakeCandidate(
+        "fake", {"a.mp4": [(PROGRAM, 1.0), (CB, 192.0), (PROGRAM, 300.0)]}
+    )
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["missed_commercial_breaks"] == {
+        "value": 1,
+        "based_on": {"commercial_breaks": 2},
+    }
+    assert overall["entry_delay_median"] == {
+        "value": 2.0,
+        "based_on": {"commercial_breaks": 1},
+    }
+    assert overall["exit_delay_median"] == {
+        "value": 0.0,
+        "based_on": {"commercial_breaks": 1},
+    }
+    assert overall["false_flips_per_hour"]["value"] == 0.0
