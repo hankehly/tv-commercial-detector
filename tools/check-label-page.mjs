@@ -4,8 +4,9 @@
 //   node tools/check-label-page.mjs <data folder>/label-page/label.html <work folder>
 //
 // It needs Google Chrome and the six pilot recordings (it goes to known scene changes in
-// 2026-11-01_17-01-22.mp4). The work folder gets Chrome's throwaway profile, screenshots and
-// downloads, so the check never touches work saved in your own browser.
+// 2026-11-01_17-01-22.mp4). The work folder gets Chrome's throwaway profile, with the page's
+// downloads inside it, and screenshots, so the check never touches work saved in your own browser.
+// Each run deletes the profile folder and nothing else.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -14,8 +15,9 @@ if (process.argv.length < 4) throw new Error('usage: node tools/check-label-page
 const page = resolve(process.argv[2]);
 const work = resolve(process.argv[3]);
 rmSync(join(work, 'profile'), { recursive: true, force: true });
-rmSync(join(work, 'downloads'), { recursive: true, force: true });
-mkdirSync(join(work, 'downloads'), { recursive: true });
+// Inside the profile, so a run starts with no downloads left from the last without deleting anything else.
+const downloads = join(work, 'profile', 'downloads');
+mkdirSync(downloads, { recursive: true });
 const PORT = 9337;
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
   '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${join(work, 'profile')}`,
@@ -66,7 +68,7 @@ try {
   })`);
 
   await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
-  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: join(work, 'downloads') });
+  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
   await send('Page.navigate', { url: 'file://' + page });
   for (let i = 0; i < 100 && !(await evaluate(`!!window.labelPage && document.getElementById('video').readyState >= 1`).catch(() => false)); i++) await sleep(100);
 
@@ -263,7 +265,7 @@ try {
   check('summary has the logo answer and the note', summary.includes('| Yes |') && summary.includes('Logo is gone for every commercial.') && summary.includes('1 finished recording'), '\n' + summary);
   check('summary has the station material', summary.includes('| 2 (8.0 min, 0.2 min of it station material) |'));
   await evaluate(`document.getElementById('btn-download').click()`);
-  const file = join(work, 'downloads', '2026-11-01_17-01-22.toml');
+  const file = join(downloads, '2026-11-01_17-01-22.toml');
   for (let i = 0; i < 50 && !existsSync(file); i++) await sleep(100);
   check('the label file downloads', existsSync(file) && readFileSync(file, 'utf8') === toml);
 
