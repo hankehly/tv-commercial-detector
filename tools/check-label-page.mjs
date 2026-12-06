@@ -70,6 +70,9 @@ try {
   for (let i = 0; i < 100 && !(await evaluate(`!!window.labelPage && document.getElementById('video').readyState >= 1`).catch(() => false)); i++) await sleep(100);
 
   check('opens on the shortest recording', await evaluate(`labelPage.rec().file`) === '2026-11-01_17-01-22.mp4');
+  // This recording has a label file, so its channel is already filled in. Without one, the download has to wait for it.
+  check('a labeled recording opens with its channel', (await evaluate(`document.getElementById('channel').value`)) === 'NTV', await evaluate(`document.getElementById('channel').value`));
+  await evaluate(`(() => { const c = document.getElementById('channel'); c.value = ''; c.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   check('download waits for a channel', await evaluate(`document.getElementById('btn-download').disabled`), await evaluate(`document.getElementById('problems').textContent`));
   await evaluate(`(() => { const c = document.getElementById('channel'); c.value = 'NTV'; c.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   check('logo files are suggested as channels', (await evaluate(`[...document.querySelectorAll('#channels option')].map(o => o.value).join(',')`)) === 'Fuji TV,NTV,TBS,TV Asahi,TV Tokyo');
@@ -128,6 +131,43 @@ try {
   await key(']', 'BracketRight');
   check('] speeds up to 2×', (await evaluate(`document.getElementById('video').playbackRate`)) === 2);
   await key('[', 'BracketLeft');
+
+  // Transitions: ↑ and ↓ stop on them, and the picture before shows beside the video.
+  const found = await evaluate(`({ t: labelPage.rec().transitions, c: labelPage.rec().changes })`);
+  check('both ends of the first commercial break are transitions', found.t.includes(33338) && found.t.includes(38284), `${found.t.length} transitions`);
+  check('every transition is a picture change', found.t.every(n => found.c.includes(n)), `${found.c.length} picture changes`);
+  const beside = () => evaluate(`({ off: document.getElementById('before-box').classList.contains('off'), t: document.getElementById('before').currentTime,
+    change: document.getElementById('change').hidden ? '' : document.getElementById('change').textContent, into: document.getElementById('into').hidden ? '' : document.getElementById('into').textContent,
+    said: document.getElementById('say').textContent })`);
+  await goto(33345);
+  await key('ArrowUp', 'ArrowUp'); await sleep(700);
+  check('↑ stops on the transition before', (await evaluate(`labelPage.curFrame()`)) === 33338, await evaluate(`labelPage.curFrame()`));
+  let side = await beside();
+  check('the picture before shows beside it', !side.off && Math.abs(side.t - 33337.5 / FPS) < 0.002, JSON.stringify(side));
+  check('says it is a transition at the start of the commercial break', side.change.startsWith('Transition') && side.into === '0.0 s into it', JSON.stringify(side));
+  await shot('transition.png');
+  await key('ArrowDown', 'ArrowDown'); await sleep(700);
+  const nextTransition = found.t[found.t.indexOf(33338) + 1];
+  check('↓ stops on the transition after', (await evaluate(`labelPage.curFrame()`)) === nextTransition, await evaluate(`labelPage.curFrame()`));
+  await goto(33338);
+  await key('ArrowDown', 'ArrowDown', { modifiers: 8 }); await sleep(700);
+  const nextChange = found.c[found.c.indexOf(33338) + 1];
+  side = await beside();
+  check('Shift ↓ stops on the next picture change', (await evaluate(`labelPage.curFrame()`)) === nextChange && nextChange <= nextTransition, await evaluate(`labelPage.curFrame()`));
+  check('says how far into the commercial break it is', side.into === ((nextChange - 33338) / FPS).toFixed(1) + ' s into it', JSON.stringify(side));
+  await goto(nextChange + 1); await sleep(300);
+  side = await beside();
+  check('a picture that is no picture change says nothing', side.change === '' && !found.c.includes(nextChange + 1), JSON.stringify(side));
+  await key(' ', 'Space'); await sleep(1000);
+  side = await beside();
+  check('the picture before is hidden while the video plays', side.off && side.change === '', JSON.stringify(side));
+  await key('ArrowUp', 'ArrowUp'); await sleep(700);
+  const stoppedOn = await evaluate(`labelPage.curFrame()`);
+  check('↑ while playing stops on a transition', (await evaluate(`document.getElementById('video').paused`)) && found.t.includes(stoppedOn), stoppedOn);
+  await goto(0);
+  await key('ArrowUp', 'ArrowUp'); await sleep(300);
+  side = await beside();
+  check('↑ on the first picture says there is none before', side.said === 'No transition before this picture.' && side.off, JSON.stringify(side));
 
   // "Check" plays around both ends and stops.
   await evaluate(`document.querySelector('#breaks tr[data-id] .acts button:nth-child(3)').click()`);

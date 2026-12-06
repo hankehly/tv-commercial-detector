@@ -12,20 +12,22 @@ How to write the label file for one recording, so the benchmark ([#7](https://gi
 
 The quickest way to write a label file is the labeling page: a web page that runs on this machine only and plays the recordings from the data folder.
 
-1. Run `uv run tv-commercial-detector label-page`. It puts the page in the data folder's `label-page/` folder, with a small picture of every listed recording every ten seconds, and says where the page is. The first run takes about a minute per three-hour recording; later runs only make pictures that are missing.
+1. Run `uv run tv-commercial-detector label-page`. It puts the page in the data folder's `label-page/` folder, with a small picture of every listed recording every ten seconds and each recording's transitions, and says where the page is. The first run takes about a minute per hour of recording; later runs only make what is missing.
 2. Open the page it names in Chrome. It has to stay where the command put it, next to the `recordings/` folder.
-3. Find a commercial break in the pictures on the right and click the picture just before it. Stop on the first picture of the commercial break and press `S`; stop on the first picture of the program that follows and press `E`. The page's "How to label" box lists the other keys.
+3. Watch the recording at 16×, or look through the pictures on the right, until a commercial break shows up. Press `↑` to go back one transition at a time until the first picture of the commercial break is showing, and press `S`. Press `↓` to go forward through the commercials until the first picture of the program that follows is showing, and press `E`. The page's "How to label" box lists the other keys.
 4. Download the label file, move it into `benchmark/labels/`, and run `validate`.
 
 | The page | What it does |
 |---|---|
 | Times | Marks land on a whole picture and are written to the tenth of a second |
+| Transitions | `↑` and `↓` stop on the transition before or after: a picture change that falls in a short silence, which is how a commercial starts and ends. With `Shift` they stop on any picture change, for an edge with no silence; `,` and `.` still step one picture |
+| The picture before | Shown beside the video while it is stopped, so a transition's two sides can be compared without stepping back and forth |
 | Problems | Shows what `validate` would reject (no end, overlapping or touching commercial breaks, no channel) before the file can be downloaded |
 | Saving | Keeps your work in the browser as you go; "Download a backup of everything" saves all of it to a file |
 | Notes | Times your labeling per recording and asks whether the channel's logo disappears during commercial breaks; "Labeling notes…" turns that into a table to paste into an issue |
-| Hints | None from Comskip or join_logo_scp, so the labels stay independent of the tools they score |
+| Hints | None about what is on air. Transitions only say where the picture and sound change, inside programs as much as around commercials, and are found by ffmpeg, not by Comskip or join_logo_scp, so the labels stay independent of the tools they score |
 
-Nothing the command makes is tracked: the pictures come from the recordings. The page's source is `tv_commercial_detector/label_page.html`; after changing it, run the command again and check the page with `node tools/check-label-page.mjs` (see the top of that file).
+Nothing the command makes is tracked: the pictures and transitions come from the recordings. The page's source is `tv_commercial_detector/label_page.html`; after changing it, run the command again and check the page with `node tools/check-label-page.mjs` (see the top of that file).
 
 ## Steps
 
