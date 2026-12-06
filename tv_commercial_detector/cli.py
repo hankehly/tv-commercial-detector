@@ -83,8 +83,9 @@ def main(argv: list[str] | None = None) -> int:
         "label-page",
         help="Prepare the local web page for labeling recordings by hand.",
         description="Put the labeling page in the data folder, with a small "
-        "picture of each listed recording every ten seconds, and say where to "
-        "open it. Pictures already made are kept.",
+        "picture of each listed recording every ten seconds and the "
+        "transitions the page jumps to, and say where to open it. Pictures "
+        "and transitions already there are kept.",
     )
     args = parser.parse_args(argv)
     if args.command == "run":
@@ -232,6 +233,7 @@ def _label_page() -> int:
             settings.LABELS_FOLDER,
             Ffprobe(),
             label_page.ffmpeg_picture,
+            label_page.ffmpeg_transitions,
         )
     except ValueError as error:
         logger.error(f"{settings.RECORDING_LIST}: {error}")

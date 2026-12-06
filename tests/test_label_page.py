@@ -1,7 +1,8 @@
 """Tests for preparing the labeling page.
 
-A fake picture maker stands in for ffmpeg, so the tests need neither ffmpeg
-nor a real recording. They check what ends up in the data folder's
+A fake picture maker and a fake transition finder stand in for ffmpeg, so the
+tests need neither ffmpeg nor a real recording. They check what ends up in the
+data folder's
 ``label-page/`` folder. The page itself is checked by hand in a browser with
 ``tools/check-label-page.mjs``.
 """
@@ -13,10 +14,11 @@ from pathlib import Path
 import pytest
 from recording_sets import RecordingSet
 
-from tv_commercial_detector import cli
+from tv_commercial_detector import cli, transitions
 from tv_commercial_detector.cli import main
 from tv_commercial_detector.label_page import PAGE_SOURCE, PictureError, prepare
 from tv_commercial_detector.settings import DATA_FOLDER_VARIABLE
+from tv_commercial_detector.transitions import TransitionError, Transitions
 
 
 @dataclass
@@ -34,6 +36,26 @@ class FakePictures:
         target.write_bytes(b"a picture")
 
 
+@dataclass
+class FakeTransitions:
+    """Stands in for ffmpeg: gives every recording the same transitions."""
+
+    found: Transitions = field(
+        default_factory=lambda: Transitions(
+            transitions=[450, 900], picture_changes=[120, 450, 900]
+        )
+    )
+    asked_for: list[tuple[str, float]] = field(default_factory=list)
+    failing: set[str] = field(default_factory=set)
+
+    def __call__(self, recording: Path, frame_rate: float) -> Transitions:
+        """Note the recording asked about and give its transitions."""
+        self.asked_for.append((recording.name, frame_rate))
+        if recording.name in self.failing:
+            raise TransitionError("ffmpeg failed: no sound in it")
+        return self.found
+
+
 def page_data(folder: Path) -> dict:
     """Read the data file written for the page."""
     text = (folder / "recordings.js").read_text(encoding="utf-8")
@@ -42,7 +64,11 @@ def page_data(folder: Path) -> dict:
     return json.loads(text.removeprefix(prefix).rstrip().removesuffix(";"))
 
 
-def prepare_set(recording_set: RecordingSet, pictures: FakePictures):
+def prepare_set(
+    recording_set: RecordingSet,
+    pictures: FakePictures,
+    finder: FakeTransitions | None = None,
+):
     """Prepare the page for a recording set."""
     return prepare(
         recording_set.data_folder,
@@ -50,6 +76,7 @@ def prepare_set(recording_set: RecordingSet, pictures: FakePictures):
         recording_set.labels_folder,
         recording_set.probe(),
         pictures,
+        finder or FakeTransitions(),
     )
 
 
@@ -84,6 +111,8 @@ def test_it_puts_the_page_its_data_and_a_picture_every_ten_seconds_in_the_data_f
         "frames": 2865,
         "thumbs": 10,
         "channel": "NTV",
+        "transitions": [450, 900],
+        "changes": [120, 450, 900],
     }
 
 
@@ -110,6 +139,72 @@ def test_a_second_run_only_makes_the_pictures_that_are_missing(
 
     assert again.asked_for == [("a.mp4", 30)]
     assert report.pictures_made == 1
+
+
+def test_a_second_run_keeps_the_transitions_already_found(
+    recording_set: RecordingSet,
+) -> None:
+    recording_set.add("a.mp4", 55.0, [], frame_rate=30.0)
+    recording_set.add("b.mp4", 55.0, [], frame_rate=25.0)
+    first = FakeTransitions()
+    report = prepare_set(recording_set, FakePictures(), first)
+    assert first.asked_for == [("a.mp4", 30.0), ("b.mp4", 25.0)]
+    assert report.transitions_found == 2
+    (recording_set.data_folder / "label-page" / "transitions" / "b.json").unlink()
+    again = FakeTransitions()
+
+    report = prepare_set(recording_set, FakePictures(), again)
+
+    assert again.asked_for == [("b.mp4", 25.0)]
+    assert report.transitions_found == 1
+    data = page_data(recording_set.data_folder / "label-page")
+    assert [r["transitions"] for r in data["recordings"]] == [[450, 900], [450, 900]]
+
+
+def test_transitions_are_found_again_for_a_changed_recording_or_other_settings(
+    recording_set: RecordingSet, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recording_set.add("a.mp4", 55.0, [], frame_rate=30.0)
+    recording_set.add("b.mp4", 55.0, [], frame_rate=30.0)
+    prepare_set(recording_set, FakePictures())
+    saved = recording_set.data_folder / "label-page" / "transitions" / "a.json"
+    saved.write_text(saved.read_text().replace('"recording": "', '"recording": "0'))
+    changed = FakeTransitions()
+
+    prepare_set(recording_set, FakePictures(), changed)
+
+    assert changed.asked_for == [("a.mp4", 30.0)]
+
+    monkeypatch.setattr(transitions, "TRANSITION_SCORE", 0.5)
+    retuned = FakeTransitions()
+
+    prepare_set(recording_set, FakePictures(), retuned)
+
+    assert retuned.asked_for == [("a.mp4", 30.0), ("b.mp4", 30.0)]
+
+
+def test_a_recording_whose_transitions_cant_be_found_stays_on_the_page(
+    recording_set: RecordingSet,
+) -> None:
+    recording_set.add("a.mp4", 55.0, [], frame_rate=30.0)
+
+    report = prepare_set(
+        recording_set, FakePictures(), FakeTransitions(failing={"a.mp4"})
+    )
+
+    assert report.warnings == [
+        "a.mp4: its transitions couldn't be found, so the page can't jump to "
+        "them: ffmpeg failed: no sound in it"
+    ]
+    assert report.transitions_found == 0
+    [recording] = page_data(recording_set.data_folder / "label-page")["recordings"]
+    assert recording["transitions"] == []
+    assert recording["changes"] == []
+    later = FakeTransitions()
+
+    prepare_set(recording_set, FakePictures(), later)
+
+    assert later.asked_for == [("a.mp4", 30.0)]
 
 
 def test_an_unlabeled_recording_has_no_channel_and_logo_files_are_suggested(
@@ -177,6 +272,7 @@ def test_the_command_says_which_page_to_open(
     monkeypatch.setattr(cli.settings, "LABELS_FOLDER", recording_set.labels_folder)
     monkeypatch.setattr(cli, "Ffprobe", recording_set.probe)
     monkeypatch.setattr(cli.label_page, "ffmpeg_picture", FakePictures())
+    monkeypatch.setattr(cli.label_page, "ffmpeg_transitions", FakeTransitions())
 
     exit_code = main(["label-page"])
 

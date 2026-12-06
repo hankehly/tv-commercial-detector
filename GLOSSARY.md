@@ -73,6 +73,10 @@ _Avoid_: annotation, tag
 The file in the repository holding one recording's labels and its channel. It belongs to its recording by fingerprint, not by file name.
 _Avoid_: annotation file
 
+**Transition**:
+A picture change that falls in a short silence, found by measuring a recording; of several in quick succession, the strongest. Commercials start and end on one, and so do many moments inside a program, so a transition says where a label's start or end can land and nothing about what is on air.
+_Avoid_: cut point, scene change, hint
+
 **Logo file**:
 An image of one channel's on-screen logo, measured from our own recordings with a box drawn by hand around the logo, that join_logo_scp uses to tell when the logo is on screen.
 _Avoid_: logo data
