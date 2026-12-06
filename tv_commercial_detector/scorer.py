@@ -1,5 +1,21 @@
 """The scorer: measures how far a detector's reports are from the labels.
 
+A labeled commercial break is a continuous run of commercials and station
+material. Two kinds of short stretch are forgiven, because a detector can't
+usefully react to them:
+
+=========================  ====================================================
+Stretch                    What it is
+=========================  ====================================================
+Bridge                     Program of 15 s or less between two labeled
+                           commercial breaks that are scored.
+Island                     A labeled commercial break of 15 s or less with no
+                           commercial in it: station material alone, with
+                           program on both sides. It isn't scored as a
+                           commercial break, and doesn't count as one on
+                           either side of a bridge.
+=========================  ====================================================
+
 How look-ahead detectors are scored:
 
 =========================  ====================================================
@@ -17,9 +33,8 @@ Start offset               Earliest matching reported start minus the labeled
                            early.
 End offset                 Latest matching reported end minus the labeled end.
                            Negative is early.
-Bridge                     Program of 15 s or less between two labeled
-                           commercial breaks. The end offset of the one before
-                           it isn't measured when the latest matching reported
+Bridge                     The end offset of the commercial break before it
+                           isn't measured when the latest matching reported
                            end is no earlier than 0.5 s before the bridge
                            starts; the start offset of the one after it isn't
                            when the earliest matching reported start is no
@@ -27,6 +42,12 @@ Bridge                     Program of 15 s or less between two labeled
                            reported in the bridge, or a reported commercial
                            break that runs across it, isn't measured there; an
                            edge reported further out is. Nothing else changes.
+Island                     Left out of every measure above. A reported
+                           commercial break that matches an island, or covers
+                           all of it, and matches no scored commercial break
+                           isn't a false flip, if it starts no earlier than
+                           0.5 s before the island and ends no later than 5 s
+                           after it: the same leeway a candidate gets.
 =========================  ====================================================
 
 How candidates are scored, from one full run over each recording:
@@ -46,12 +67,14 @@ Missed commercial break    The state is never ``COMMERCIAL_BREAK`` from 0.5 s
 Exit delay                 For each commercial break not missed, from the
                            labeled end until the state is first ``PROGRAM``;
                            over 5 s if the next labeled one starts first.
-Bridge                     Program of 15 s or less between two labeled
-                           commercial breaks. The one before it has no exit
-                           delay and is left out of the exit delay count,
-                           whatever the other exit rules say. The one after it
-                           is scored as ever, so a candidate that leaves during
-                           the bridge has to come back.
+Bridge                     The commercial break before it has no exit delay and
+                           is left out of the exit delay count, whatever the
+                           other exit rules say. The one after it is scored as
+                           ever, so a candidate that leaves during the bridge
+                           has to come back.
+Island                     Left out of the commercial breaks counted: it has no
+                           entry or exit delay and can't be missed. The labeled
+                           state stays ``PROGRAM`` through it.
 Under way at the start     A commercial break labeled from 0 s has no entry
                            delay; it still counts for missed and exit delay.
 Starting in the last 5 s   Left out of every measure.
@@ -68,8 +91,14 @@ False flip                 While settled, a change to any state other than the
                            changes 0.5 s before each edge. A return to it isn't
                            counted, nor is a change reported at or after the
                            recording's end, nor any change from 0.5 s before a
-                           bridge starts until it ends. Counted per hour of
-                           recording scored.
+                           bridge starts until it ends. Nor is a change from
+                           0.5 s before an island starts until it ends, if
+                           the state is ``PROGRAM`` at the island's end or
+                           changes to it within 5 s after, so a candidate that
+                           enters during an island has to leave and stay
+                           left; one ending in the last 5 s of
+                           the recording is forgiven either way. Counted per
+                           hour of recording scored.
 Processing speed           The full run's processing time divided by the
                            recording's length.
 =========================  ====================================================
@@ -92,6 +121,26 @@ Startup delay              From the test start until the candidate first
                            trial run ends. If it never does, it counts as over
                            10 s.
 =========================  ====================================================
+
+What a viewer who mutes every reported commercial break would lose and still
+hear, for both kinds of detector. Nothing is forgiven here: bridges, islands
+and every second near an edge count. A look-ahead detector reports
+``COMMERCIAL_BREAK`` inside the commercial breaks it reports; a candidate's
+state is what it last reported, ``UNKNOWN`` before its first report.
+
+=========================  ====================================================
+Measure                    How it is counted
+=========================  ====================================================
+Program muted              Seconds the labels say are program while the
+                           detector reports ``COMMERCIAL_BREAK``.
+Commercials heard          Seconds the labels say are commercials while the
+                           detector reports anything else.
+Station material heard     Seconds the labels say are station material while
+                           the detector reports anything else.
+=========================  ====================================================
+
+Each is given with how long the labels say that kind is on air in the
+recordings scored. None is part of the pass bar.
 
 The pass bar, judged on the overall figures, with a value exactly on a limit
 counting as within it:
@@ -118,6 +167,7 @@ Figures for several recordings pool every commercial break, test start and hour
 across them; they aren't averages of per-recording figures.
 """
 
+import dataclasses
 import itertools
 import math
 import random
@@ -125,8 +175,13 @@ import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from tv_commercial_detector.detectors import CandidateReport, LookAheadReport, State
-from tv_commercial_detector.labels import CommercialBreak
+from tv_commercial_detector.detectors import (
+    CandidateReport,
+    LookAheadReport,
+    ReportedCommercialBreak,
+    State,
+)
+from tv_commercial_detector.labels import CommercialBreak, LabelFile
 from tv_commercial_detector.recording_set import LabeledRecording
 
 MATCH_OVERLAP_SECONDS = 0.5
@@ -147,10 +202,94 @@ class Measure:
 
 
 @dataclass(frozen=True)
+class MutingTally:
+    """What a viewer who mutes every reported commercial break loses and hears.
+
+    ``program_seconds``, ``commercial_seconds`` and ``station_material_seconds``
+    are how long the labels say each kind is on air. ``program_muted_seconds``
+    is how much of the program the detector reports as ``COMMERCIAL_BREAK``;
+    the two ``*_heard_seconds`` are how much of the commercials and of the
+    station material it reports as anything else. Tallies for several
+    recordings add up, so overall figures pool them.
+    """
+
+    program_seconds: float = 0.0
+    program_muted_seconds: float = 0.0
+    commercial_seconds: float = 0.0
+    commercials_heard_seconds: float = 0.0
+    station_material_seconds: float = 0.0
+    station_material_heard_seconds: float = 0.0
+
+    def __add__(self, other: MutingTally) -> MutingTally:
+        """Pool two tallies.
+
+        Parameters
+        ----------
+        other : MutingTally
+            The tally to pool with this one.
+
+        Returns
+        -------
+        MutingTally
+            The pooled tally, each figure to the millisecond.
+        """
+        return MutingTally(
+            *(
+                _milliseconds(mine + theirs)
+                for mine, theirs in zip(
+                    dataclasses.astuple(self), dataclasses.astuple(other)
+                )
+            )
+        )
+
+    def measures(self) -> dict[str, Measure]:
+        """Turn the tally into the muting measures.
+
+        Returns
+        -------
+        dict[str, Measure]
+            Program muted, commercials heard and station material heard, in
+            seconds, each based on the seconds the labels give that kind. A
+            kind the labels never show has nothing to measure.
+        """
+        return {
+            "program_muted": _of_seconds(
+                self.program_muted_seconds, self.program_seconds
+            ),
+            "commercials_heard": _of_seconds(
+                self.commercials_heard_seconds, self.commercial_seconds
+            ),
+            "station_material_heard": _of_seconds(
+                self.station_material_heard_seconds, self.station_material_seconds
+            ),
+        }
+
+
+def _of_seconds(seconds: float, labeled_seconds: float) -> Measure:
+    """Make a muting measure.
+
+    Parameters
+    ----------
+    seconds : float
+        How long the detector's state was wrong for one kind of label.
+    labeled_seconds : float
+        How long the labels say that kind is on air.
+
+    Returns
+    -------
+    Measure
+        The seconds, based on the labeled seconds; no value when the labels
+        never show that kind.
+    """
+    return Measure(seconds if labeled_seconds else None, {"seconds": labeled_seconds})
+
+
+@dataclass(frozen=True)
 class LookAheadTally:
     """The raw counts behind a look-ahead detector's measures.
 
-    Tallies for several recordings add up, so overall figures pool them.
+    ``commercial_breaks`` leaves out islands. Tallies for several recordings
+    add up, so overall figures pool them.
     """
 
     commercial_breaks: int = 0
@@ -159,6 +298,7 @@ class LookAheadTally:
     hours: float = 0.0
     start_offsets: tuple[float, ...] = ()
     end_offsets: tuple[float, ...] = ()
+    muting: MutingTally = MutingTally()
 
     def __add__(self, other: LookAheadTally) -> LookAheadTally:
         """Pool two tallies.
@@ -180,6 +320,7 @@ class LookAheadTally:
             hours=self.hours + other.hours,
             start_offsets=self.start_offsets + other.start_offsets,
             end_offsets=self.end_offsets + other.end_offsets,
+            muting=self.muting + other.muting,
         )
 
     def measures(self) -> dict[str, Measure]:
@@ -188,10 +329,11 @@ class LookAheadTally:
         Returns
         -------
         dict[str, Measure]
-            Missed commercial breaks, false flips per hour, and the median and
+            Missed commercial breaks, false flips per hour, the median and
             95th-percentile size and the median signed value of start and end
-            offsets, in seconds. Start and end offsets are each based on the
-            edges that were measured, which differ when some face a bridge.
+            offsets, in seconds, and the muting measures. Start and end
+            offsets are each based on the edges that were measured, which
+            differ when some face a bridge.
         """
         labeled = {"commercial_breaks": self.commercial_breaks}
         starts = {"commercial_breaks": len(self.start_offsets)}
@@ -209,6 +351,7 @@ class LookAheadTally:
             "end_offset_median_size": Measure(_median(end_sizes), ends),
             "end_offset_p95_size": Measure(_percentile(end_sizes, 95), ends),
             "end_offset_median": Measure(_median(self.end_offsets), ends),
+            **self.muting.measures(),
         }
 
 
@@ -227,31 +370,21 @@ def tally_look_ahead(
     Returns
     -------
     LookAheadTally
-        The counts behind the recording's measures, with the edge offsets
-        a bridge forgives left out.
+        The counts behind the recording's measures, with islands and the edge
+        offsets a bridge forgives left out.
     """
     reported = report.commercial_breaks
-    commercial_breaks = recording.label_file.commercial_breaks
+    commercial_breaks, islands = _split_islands(recording.label_file)
     matched_reported: set[int] = set()
     missed = extra_pieces = 0
     start_offsets: list[float] = []
     end_offsets: list[float] = []
-    bridges_after = _followed_by_bridge(commercial_breaks)
+    bridges_after = _followed_by_bridge(commercial_breaks, islands)
     bridges_before = [False, *bridges_after[:-1]]
     for labeled, bridge_before, bridge_after in zip(
         commercial_breaks, bridges_before, bridges_after
     ):
-        matches = [
-            index
-            for index, reported_break in enumerate(reported)
-            if _overlap(
-                labeled.start_seconds,
-                labeled.end_seconds,
-                reported_break.start_seconds,
-                reported_break.end_seconds,
-            )
-            > MATCH_OVERLAP_SECONDS
-        ]
+        matches = _matches(labeled, reported)
         if not matches:
             missed += 1
             continue
@@ -271,13 +404,247 @@ def tally_look_ahead(
             start_offsets.append(_milliseconds(earliest - labeled.start_seconds))
         if not end_forgiven:
             end_offsets.append(_milliseconds(latest - labeled.end_seconds))
+    on_islands = {
+        index
+        for island in islands
+        for index, reported_break in enumerate(reported)
+        if _on_island(island, reported_break)
+    } - matched_reported
     return LookAheadTally(
         commercial_breaks=len(commercial_breaks),
         missed=missed,
-        false_flips=len(reported) - len(matched_reported) + extra_pieces,
+        false_flips=len(reported)
+        - len(matched_reported)
+        - len(on_islands)
+        + extra_pieces,
         hours=recording.hours,
         start_offsets=tuple(start_offsets),
         end_offsets=tuple(end_offsets),
+        muting=_tally_muting(
+            recording,
+            [(each.start_seconds, each.end_seconds) for each in reported],
+        ),
+    )
+
+
+def _on_island(island: CommercialBreak, reported: ReportedCommercialBreak) -> bool:
+    """Tell whether a reported commercial break is a forgiven report of an island.
+
+    Parameters
+    ----------
+    island : CommercialBreak
+        The island.
+    reported : ReportedCommercialBreak
+        The reported commercial break.
+
+    Returns
+    -------
+    bool
+        ``True`` if it overlaps the island by more than
+        ``MATCH_OVERLAP_SECONDS`` or covers all of it, starts no earlier than
+        ``LABELING_IMPRECISION_SECONDS`` before the island, and ends no later
+        than ``DELAY_LIMIT_SECONDS`` after it. Covering counts so that an
+        island too short to overlap by that much can still be forgiven.
+    """
+    start, end = island.start_seconds, island.end_seconds
+    covers = reported.start_seconds <= start and reported.end_seconds >= end
+    overlaps = (
+        _overlap(start, end, reported.start_seconds, reported.end_seconds)
+        > MATCH_OVERLAP_SECONDS
+    )
+    return (
+        (covers or overlaps)
+        and _offset(reported.start_seconds, start) >= -LABELING_IMPRECISION_SECONDS
+        and _offset(reported.end_seconds, end) <= DELAY_LIMIT_SECONDS
+    )
+
+
+def _matches(
+    labeled: CommercialBreak, reported: Sequence[ReportedCommercialBreak]
+) -> list[int]:
+    """Find the reported commercial breaks that match a labeled one.
+
+    Parameters
+    ----------
+    labeled : CommercialBreak
+        The labeled commercial break.
+    reported : Sequence[ReportedCommercialBreak]
+        Every commercial break the detector reported.
+
+    Returns
+    -------
+    list[int]
+        The positions of those that overlap it by more than
+        ``MATCH_OVERLAP_SECONDS``.
+    """
+    return [
+        index
+        for index, reported_break in enumerate(reported)
+        if _overlap(
+            labeled.start_seconds,
+            labeled.end_seconds,
+            reported_break.start_seconds,
+            reported_break.end_seconds,
+        )
+        > MATCH_OVERLAP_SECONDS
+    ]
+
+
+def _split_islands(
+    label_file: LabelFile,
+) -> tuple[list[CommercialBreak], list[CommercialBreak]]:
+    """Split a label file's commercial breaks into those scored and the islands.
+
+    Parameters
+    ----------
+    label_file : LabelFile
+        The labels.
+
+    Returns
+    -------
+    tuple[list[CommercialBreak], list[CommercialBreak]]
+        The commercial breaks that are scored, then the islands: those at most
+        ``ISLAND_SECONDS`` long that station material fills, to the
+        microsecond. Each list is sorted by start.
+    """
+    scored: list[CommercialBreak] = []
+    islands: list[CommercialBreak] = []
+    for commercial_break in label_file.commercial_breaks:
+        length = _offset(commercial_break.end_seconds, commercial_break.start_seconds)
+        station_material = sum(
+            _offset(stretch.end_seconds, stretch.start_seconds)
+            for stretch in label_file.station_material_in(commercial_break)
+        )
+        is_island = length <= ISLAND_SECONDS and _offset(station_material, length) >= 0
+        (islands if is_island else scored).append(commercial_break)
+    return scored, islands
+
+
+def _tally_muting(
+    recording: LabeledRecording, muted: Sequence[tuple[float, float]]
+) -> MutingTally:
+    """Measure what muting a detector's commercial breaks loses and leaves.
+
+    Parameters
+    ----------
+    recording : LabeledRecording
+        The recording and its labels.
+    muted : Sequence[tuple[float, float]]
+        Each ``(start, end)`` stretch the detector reports as
+        ``COMMERCIAL_BREAK``, in any order; they may overlap or run past the
+        recording's ends.
+
+    Returns
+    -------
+    MutingTally
+        The seconds of each labeled kind and how many of them the detector
+        gets wrong, to the millisecond. Labels and reports are cut off at the
+        recording's ends, and nothing is forgiven.
+    """
+    length = recording.entry.length_seconds
+    label_file = recording.label_file
+    muted = _union(muted, length)
+    breaks = _union(
+        [
+            (each.start_seconds, each.end_seconds)
+            for each in label_file.commercial_breaks
+        ],
+        length,
+    )
+    station_material = _union(
+        [
+            (each.start_seconds, each.end_seconds)
+            for each in label_file.station_material
+        ],
+        length,
+    )
+    break_seconds = _total(breaks)
+    station_material_seconds = _total(station_material)
+    muted_in_breaks = _shared(muted, breaks)
+    muted_in_station_material = _shared(muted, station_material)
+    commercial_seconds = break_seconds - station_material_seconds
+    commercials_muted = muted_in_breaks - muted_in_station_material
+    return MutingTally(
+        *(
+            max(_milliseconds(seconds), 0.0)
+            for seconds in (
+                length - break_seconds,
+                _total(muted) - muted_in_breaks,
+                commercial_seconds,
+                commercial_seconds - commercials_muted,
+                station_material_seconds,
+                station_material_seconds - muted_in_station_material,
+            )
+        )
+    )
+
+
+def _union(
+    stretches: Sequence[tuple[float, float]], length: float
+) -> list[tuple[float, float]]:
+    """Join stretches of a recording that overlap or touch.
+
+    Parameters
+    ----------
+    stretches : Sequence[tuple[float, float]]
+        Each ``(start, end)`` stretch, in any order.
+    length : float
+        The recording's length, in seconds; the stretches are cut off at 0
+        and at it.
+
+    Returns
+    -------
+    list[tuple[float, float]]
+        The time the stretches cover, as stretches sorted by start that
+        neither overlap nor touch.
+    """
+    joined: list[tuple[float, float]] = []
+    for start, end in sorted(stretches):
+        start, end = max(start, 0.0), min(end, length)
+        if end <= start:
+            continue
+        if joined and start <= joined[-1][1]:
+            joined[-1] = (joined[-1][0], max(joined[-1][1], end))
+        else:
+            joined.append((start, end))
+    return joined
+
+
+def _total(stretches: Sequence[tuple[float, float]]) -> float:
+    """Return how long some stretches of a recording last together.
+
+    Parameters
+    ----------
+    stretches : Sequence[tuple[float, float]]
+        Each ``(start, end)`` stretch, not overlapping.
+
+    Returns
+    -------
+    float
+        Their total length, in seconds.
+    """
+    return sum(end - start for start, end in stretches)
+
+
+def _shared(
+    some: Sequence[tuple[float, float]], others: Sequence[tuple[float, float]]
+) -> float:
+    """Return how long two sets of stretches of a recording are both under way.
+
+    Parameters
+    ----------
+    some, others : Sequence[tuple[float, float]]
+        Each set's ``(start, end)`` stretches, not overlapping within a set.
+
+    Returns
+    -------
+    float
+        The time both cover, in seconds.
+    """
+    return sum(
+        max(min(end, other_end) - max(start, other_start), 0.0)
+        for start, end in some
+        for other_start, other_end in others
     )
 
 
@@ -401,12 +768,17 @@ BRIDGE_SECONDS = 15.0
 """A stretch of program between two labeled commercial breaks is a bridge,
 forgiven in scoring, when it is at most this long."""
 
+ISLAND_SECONDS = 15.0
+"""A labeled commercial break with no commercial in it is an island, forgiven
+in scoring, when it is at most this long."""
+
 
 @dataclass(frozen=True)
 class CandidateTally:
     """The raw counts behind a candidate's measures.
 
-    ``entry_counted`` and ``exit_counted`` are how many commercial breaks each
+    ``commercial_breaks`` leaves out islands. ``entry_counted`` and
+    ``exit_counted`` are how many commercial breaks each
     delay is counted over; ``entry_delays`` and ``exit_delays`` hold the delays
     that could be measured, so a missed commercial break counts towards
     ``entry_counted`` without a delay. ``hours`` is the length of the
@@ -426,6 +798,7 @@ class CandidateTally:
     false_flips: int = 0
     hours: float = 0.0
     processing_seconds: float = 0.0
+    muting: MutingTally = MutingTally()
 
     def __add__(self, other: CandidateTally) -> CandidateTally:
         """Pool two tallies.
@@ -452,6 +825,7 @@ class CandidateTally:
             false_flips=self.false_flips + other.false_flips,
             hours=self.hours + other.hours,
             processing_seconds=self.processing_seconds + other.processing_seconds,
+            muting=self.muting + other.muting,
         )
 
     @property
@@ -490,8 +864,8 @@ class CandidateTally:
             seconds; the number of missed commercial breaks; for startup
             delay, the share of test starts within the limit and the median
             of the delays that could be measured, in seconds; false flips per
-            hour of recording scored; and processing speed, in seconds of
-            processing per second of broadcast.
+            hour of recording scored; processing speed, in seconds of
+            processing per second of broadcast; and the muting measures.
         """
         return {
             "entry_delay_within_limit": Measure(
@@ -525,6 +899,7 @@ class CandidateTally:
                 self.false_flips_per_hour, {"hours": self.hours}
             ),
             "processing_speed": Measure(self.processing_speed, {"hours": self.hours}),
+            **self.muting.measures(),
         }
 
     def verdicts(self) -> dict[str, bool]:
@@ -575,12 +950,12 @@ def tally_candidate(
     """
     timeline = _Timeline.of(report)
     length = recording.entry.length_seconds
-    labeled = recording.label_file.commercial_breaks
+    labeled, islands = _split_islands(recording.label_file)
     counted = missed = entry_counted = exit_counted = 0
     entry_delays: list[float] = []
     exit_delays: list[float] = []
     next_starts = [later.start_seconds for later in labeled[1:]] + [math.inf]
-    bridges_after = _followed_by_bridge(labeled)
+    bridges_after = _followed_by_bridge(labeled, islands)
     for labeled_break, next_start, bridge_after in zip(
         labeled, next_starts, bridges_after
     ):
@@ -614,14 +989,18 @@ def tally_candidate(
         entry_delays=tuple(entry_delays),
         exit_counted=exit_counted,
         exit_delays=tuple(exit_delays),
-        false_flips=_false_flips(timeline, labeled, length),
+        false_flips=_false_flips(timeline, labeled, islands, length),
         hours=recording.hours,
         processing_seconds=report.processing_seconds,
+        muting=_tally_muting(recording, timeline.muted()),
     )
 
 
 def _false_flips(
-    timeline: _Timeline, labeled: Sequence[CommercialBreak], length: float
+    timeline: _Timeline,
+    labeled: Sequence[CommercialBreak],
+    islands: Sequence[CommercialBreak],
+    length: float,
 ) -> int:
     """Count a full run's false flips.
 
@@ -632,18 +1011,26 @@ def _false_flips(
     Once settled, every change to another state is a false flip; a return to
     the labeled state isn't.
 
-    A bridge is the exception: no change from
+    A bridge is an exception: no change from
     ``LABELING_IMPRECISION_SECONDS`` before it starts until it ends is a false
     flip, whichever stretch the change falls in.
+
+    An island is another. The labeled state stays ``PROGRAM`` through it, and
+    no change from ``LABELING_IMPRECISION_SECONDS`` before it starts until it
+    ends is a false flip, provided the state is ``PROGRAM`` at its end or
+    changes to it within ``DELAY_LIMIT_SECONDS`` after. An island ending in the last
+    ``END_MARGIN_SECONDS`` of the recording is forgiven either way.
 
     Parameters
     ----------
     timeline : _Timeline
         The candidate's state over the run.
     labeled : Sequence[CommercialBreak]
-        The labeled commercial breaks, sorted, not touching. Every one counts,
-        even one starting in the last 5 s, since its edges still explain a
-        change.
+        The labeled commercial breaks that are scored, sorted, not touching.
+        Every one counts, even one starting in the last 5 s, since its edges
+        still explain a change.
+    islands : Sequence[CommercialBreak]
+        The islands.
     length : float
         The recording's length, in seconds; changes reported at or after it
         fall outside the recording scored.
@@ -658,7 +1045,7 @@ def _false_flips(
     stretches = [
         (0.0, State.COMMERCIAL_BREAK if under_way else State.PROGRAM, forgiven_until)
     ]
-    bridges_after = _followed_by_bridge(labeled)
+    bridges_after = _followed_by_bridge(labeled, islands)
     for index, labeled_break in enumerate(labeled):
         start, end = labeled_break.start_seconds, labeled_break.end_seconds
         if start > 0.0:
@@ -675,34 +1062,52 @@ def _false_flips(
             (_offset(end, LABELING_IMPRECISION_SECONDS), State.PROGRAM, forgiven_until)
         )
     ends = [start for start, _, _ in stretches[1:]] + [length]
+    forgiven = [
+        (
+            _offset(island.start_seconds, LABELING_IMPRECISION_SECONDS),
+            island.end_seconds,
+        )
+        for island in islands
+        if _near_end(island.end_seconds, length)
+        or timeline.back_by(State.PROGRAM, island.end_seconds, DELAY_LIMIT_SECONDS)
+    ]
     false_flips = 0
     for (start, state, forgiven_until), end in zip(stretches, ends):
         settled = timeline.settles(state, start, end)
         if settled is not None:
             false_flips += timeline.changes_away(
-                state, max(settled, forgiven_until), end
+                state, max(settled, forgiven_until), end, forgiven
             )
     return false_flips
 
 
-def _followed_by_bridge(labeled: Sequence[CommercialBreak]) -> list[bool]:
+def _followed_by_bridge(
+    labeled: Sequence[CommercialBreak], islands: Sequence[CommercialBreak]
+) -> list[bool]:
     """Tell which labeled commercial breaks have a bridge right after them.
 
     Parameters
     ----------
     labeled : Sequence[CommercialBreak]
-        The labeled commercial breaks, sorted, not touching.
+        The labeled commercial breaks that are scored, sorted, not touching.
+    islands : Sequence[CommercialBreak]
+        The islands, which sit between them.
 
     Returns
     -------
     list[bool]
         For each one, ``True`` if the program between it and the next is at
         most ``BRIDGE_SECONDS`` long, to the microsecond, so float noise
-        can't make a stretch of exactly that length too long. ``False`` for the
-        last.
+        can't make a stretch of exactly that length too long, and no island
+        lies between them: an island doesn't count as a commercial break on
+        either side of a bridge. ``False`` for the last.
     """
     bridges = [
         _offset(later.start_seconds, earlier.end_seconds) <= BRIDGE_SECONDS
+        and not any(
+            earlier.end_seconds <= island.start_seconds < later.start_seconds
+            for island in islands
+        )
         for earlier, later in itertools.pairwise(labeled)
     ]
     return [*bridges, False] if labeled else []
@@ -989,7 +1394,13 @@ class _Timeline:
             None,
         )
 
-    def changes_away(self, state: State, after: float, before: float) -> int:
+    def changes_away(
+        self,
+        state: State,
+        after: float,
+        before: float,
+        forgiven: Sequence[tuple[float, float]] = (),
+    ) -> int:
         """Count the changes to any other state than a given one in a stretch.
 
         Parameters
@@ -1000,6 +1411,9 @@ class _Timeline:
             Where the stretch starts, exclusive.
         before : float
             Where the stretch ends, exclusive.
+        forgiven : Sequence[tuple[float, float]]
+            Each ``(from, until)`` stretch, both ends included, in which
+            changes aren't counted.
 
         Returns
         -------
@@ -1013,10 +1427,60 @@ class _Timeline:
         for at, reported in self.changes:
             if _offset(at, before) >= 0:
                 break
-            if _offset(at, after) > 0 and reported not in (state, previous):
+            if (
+                _offset(at, after) > 0
+                and reported not in (state, previous)
+                and not any(
+                    _offset(at, start) >= 0 and _offset(at, until) <= 0
+                    for start, until in forgiven
+                )
+            ):
                 count += 1
             previous = reported
         return count
+
+    def back_by(self, state: State, edge: float, limit: float) -> bool:
+        """Tell whether the state is a given one soon enough after a labeled edge.
+
+        Parameters
+        ----------
+        state : State
+            The state looked for.
+        edge : float
+            The labeled edge.
+        limit : float
+            The longest delay that is soon enough, in seconds.
+
+        Returns
+        -------
+        bool
+            ``True`` if the state is the one looked for at the edge, or
+            changes to it after the edge and at most ``limit`` after it. A
+            change to it just before the edge counts only if it still holds
+            at the edge.
+        """
+        if self.state_at(edge) == state:
+            return True
+        return any(
+            0 < _offset(at, edge) <= limit and reported == state
+            for at, reported in self.changes
+        )
+
+    def muted(self) -> list[tuple[float, float]]:
+        """Return the stretches during which the state is ``COMMERCIAL_BREAK``.
+
+        Returns
+        -------
+        list[tuple[float, float]]
+            Each ``(start, end)`` stretch, in order; the last runs on without
+            end if the run finishes in ``COMMERCIAL_BREAK``.
+        """
+        ends = [at for at, _ in self.changes[1:]] + [math.inf]
+        return [
+            (at, end)
+            for (at, state), end in zip(self.changes, ends)
+            if state == State.COMMERCIAL_BREAK
+        ]
 
     def reached(self, state: State, edge: float, before: float) -> float | None:
         """Return when the state reaches a given one at or after a labeled edge.

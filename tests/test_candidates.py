@@ -10,7 +10,7 @@ import re
 
 import pytest
 from fake_detectors import FakeCandidate, FakeDetector
-from recording_sets import RecordingSet, clock
+from recording_sets import MUTING_MEASURES, RecordingSet, clock
 
 from tv_commercial_detector import cli, settings
 from tv_commercial_detector.cli import main
@@ -51,6 +51,11 @@ def test_worked_example_entry_3_s_and_exit_4_s_are_both_within_the_bar(
         "startup_delay_median": {"value": 0.0, "based_on": two_starts},
         "false_flips_per_hour": {"value": 0.0, "based_on": {"hours": 1.0}},
         "processing_speed": {"value": 0.0, "based_on": {"hours": 1.0}},
+        # Muted for 4 s of the 3480 s of program, after the commercial break;
+        # 3 s of its 120 s of commercials heard, before the candidate entered.
+        "program_muted": {"value": 4.0, "based_on": {"seconds": 3480.0}},
+        "commercials_heard": {"value": 3.0, "based_on": {"seconds": 120.0}},
+        "station_material_heard": {"value": None, "based_on": {"seconds": 0.0}},
     }
     assert scored["per_recording"]["a.mp4"] == scored["overall"]
     assert scored["verdicts"] == {
@@ -556,6 +561,19 @@ def test_run_command_prints_candidates_with_pass_or_fail_and_look_ahead_without(
             "0.000 s/s in 1.0 h",
             "0.000 s/s in 1.0 h",
         ],
+        "Program muted": [
+            "4.0 s of 1.9 h",
+            "-",
+            "4.0 s of 58.0 min",
+            "0.0 s of 58.0 min",
+        ],
+        "Commercials heard": [
+            "123.0 s of 4.0 min",
+            "-",
+            "3.0 s of 2.0 min",
+            "120.0 s of 2.0 min",
+        ],
+        "Station material heard": ["- of 0.0 s", "-", "- of 0.0 s", "- of 0.0 s"],
     }
     tool_table = lines[lines.index("tool (look-ahead)") + 1 : lines.index("")]
     assert tool_table[0].split() == ["Measure", "Overall", "a.mp4", "b.mp4"]
@@ -1397,3 +1415,277 @@ def test_commercial_break_missed_before_a_bridge_stays_missed(
         "based_on": {"commercial_breaks": 1},
     }
     assert overall["false_flips_per_hour"]["value"] == 0.0
+
+
+def test_muting_measures_count_every_second_by_what_the_labels_say(
+    recording_set: RecordingSet,
+) -> None:
+    # One commercial break, 60 to 180 s: station material from 60 to 70 s and
+    # from 170 to 180 s, so commercials from 70 to 170 s. The rest, 3480 s, is
+    # program.
+    # The candidate reports the commercial break from 66 to 172 s, and again
+    # from 200 to 203.5 s.
+    # Station material heard: 60 to 66 s and 172 to 180 s, where UNKNOWN counts
+    # like the program: 14 s of 20 s. Commercials heard: none of 100 s.
+    # Program muted: 200 to 203.5 s.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:01:00", "00:03:00")],
+        station_material=[("00:01:00", "00:01:10"), ("00:02:50", "00:03:00")],
+    )
+    candidate = FakeCandidate(
+        "fake",
+        {
+            "a.mp4": [
+                (PROGRAM, 0.0),
+                (CB, 66.0),
+                (UNKNOWN, 172.0),
+                (PROGRAM, 174.0),
+                (CB, 200.0),
+                (PROGRAM, 203.5),
+            ]
+        },
+    )
+
+    scorecard = recording_set.run(candidate)
+
+    [scored] = scorecard["detectors"]
+    overall = scored["overall"]
+    assert overall["program_muted"] == {"value": 3.5, "based_on": {"seconds": 3480.0}}
+    assert overall["commercials_heard"] == {
+        "value": 0.0,
+        "based_on": {"seconds": 100.0},
+    }
+    assert overall["station_material_heard"] == {
+        "value": 14.0,
+        "based_on": {"seconds": 20.0},
+    }
+    assert not set(MUTING_MEASURES) & set(scored["verdicts"])
+
+
+def test_muting_measures_forgive_nothing_at_a_bridge(
+    recording_set: RecordingSet,
+) -> None:
+    # Labels 60 to 180 s and 190 to 300 s: a 10 s bridge. The candidate stays
+    # in the commercial break through it, which costs no delay and no false
+    # flip, but the 10 s of program are muted all the same.
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:01:00", "00:03:00"), ("00:03:10", "00:05:00")]
+    )
+    candidate = FakeCandidate(
+        "fake", {"a.mp4": [(PROGRAM, 0.0), (CB, 60.0), (PROGRAM, 300.0)]}
+    )
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["false_flips_per_hour"]["value"] == 0.0
+    assert overall["program_muted"] == {"value": 10.0, "based_on": {"seconds": 3370.0}}
+    assert overall["commercials_heard"] == {
+        "value": 0.0,
+        "based_on": {"seconds": 230.0},
+    }
+
+
+def test_muting_measures_stop_at_the_end_of_the_recording(
+    recording_set: RecordingSet,
+) -> None:
+    # A 100.25 s recording whose label runs to 100.3 s, the length rounded up
+    # to the next tenth: 40.25 s of commercials after 60 s of program. The
+    # candidate enters at 61 s and never leaves.
+    recording_set.add("a.mp4", 100.25, [("00:01:00", "00:01:40.3")])
+    candidate = FakeCandidate("fake", {"a.mp4": [(PROGRAM, 0.0), (CB, 61.0)]})
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["program_muted"] == {"value": 0.0, "based_on": {"seconds": 60.0}}
+    assert overall["commercials_heard"] == {
+        "value": 1.0,
+        "based_on": {"seconds": 40.25},
+    }
+
+
+def test_island_is_not_scored_as_a_commercial_break(
+    recording_set: RecordingSet,
+) -> None:
+    # A commercial break from 60 to 180 s, and from 600 to 610 s a station ID
+    # with program on both sides: an island. The candidate never reacts to
+    # the island. That is no missed commercial break and no late entry, but
+    # its 10 s of station material are heard.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:01:00", "00:03:00"), ("00:10:00", "00:10:10")],
+        station_material=[("00:10:00", "00:10:10")],
+    )
+    candidate = FakeCandidate(
+        "fake", {"a.mp4": [(PROGRAM, 0.0), (CB, 60.0), (PROGRAM, 180.0)]}
+    )
+
+    scorecard = recording_set.run(candidate)
+
+    [scored] = scorecard["detectors"]
+    overall = scored["overall"]
+    one = {"commercial_breaks": 1}
+    assert overall["missed_commercial_breaks"] == {"value": 0, "based_on": one}
+    assert overall["entry_delay_within_limit"] == {"value": 1.0, "based_on": one}
+    assert overall["exit_delay_within_limit"] == {"value": 1.0, "based_on": one}
+    assert overall["false_flips_per_hour"]["value"] == 0.0
+    assert overall["station_material_heard"] == {
+        "value": 10.0,
+        "based_on": {"seconds": 10.0},
+    }
+    assert scored["verdict"] == "pass"
+
+
+@pytest.mark.parametrize(
+    ("script", "false_flips"),
+    [
+        # Enters 3 s into the island and is back 3 s after it ends.
+        ([(PROGRAM, 0.0), (CB, 603.0), (PROGRAM, 613.0)], 0),
+        # Enters 0.5 s before it starts and is back exactly 5 s after it ends.
+        ([(PROGRAM, 0.0), (CB, 599.5), (PROGRAM, 615.0)], 0),
+        # Passes through UNKNOWN on the way in: both changes are forgiven.
+        ([(PROGRAM, 0.0), (UNKNOWN, 602.0), (CB, 603.0), (PROGRAM, 611.0)], 0),
+        # Back 5.1 s after it ends: too late, so the change at 603 s counts.
+        ([(PROGRAM, 0.0), (CB, 603.0), (PROGRAM, 615.1)], 1),
+        # Never comes back.
+        ([(PROGRAM, 0.0), (CB, 603.0)], 1),
+        # Back 0.3 s before it ends, and still back at its end.
+        ([(PROGRAM, 0.0), (CB, 603.0), (PROGRAM, 609.7)], 0),
+        # Back 0.4 s before it ends, but in again 0.1 s before and stays in:
+        # no way back, so both changes into it count.
+        ([(PROGRAM, 0.0), (CB, 603.0), (PROGRAM, 609.6), (CB, 609.9)], 2),
+        # Enters 0.6 s before it starts, outside the island.
+        ([(PROGRAM, 0.0), (CB, 599.4), (PROGRAM, 613.0)], 1),
+        # Enters 1 s after it has ended.
+        ([(PROGRAM, 0.0), (CB, 611.0), (PROGRAM, 613.0)], 1),
+    ],
+)
+def test_changes_during_an_island_are_forgiven_if_the_candidate_comes_back(
+    recording_set: RecordingSet, script: list[tuple[State, float]], false_flips: int
+) -> None:
+    # An island from 600 to 610 s in an hour with no other commercial break.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:10:00", "00:10:10")],
+        station_material=[("00:10:00", "00:10:10")],
+    )
+    candidate = FakeCandidate("fake", {"a.mp4": script})
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["false_flips_per_hour"]["value"] == false_flips
+    assert overall["missed_commercial_breaks"] == {
+        "value": 0,
+        "based_on": {"commercial_breaks": 0},
+    }
+
+
+def test_island_in_the_last_5_s_is_forgiven_without_coming_back(
+    recording_set: RecordingSet,
+) -> None:
+    # The island runs from 3590 to 3597 s of 3600 s: there is no time left to
+    # judge the way back on.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:59:50", "00:59:57")],
+        station_material=[("00:59:50", "00:59:57")],
+    )
+    candidate = FakeCandidate("fake", {"a.mp4": [(PROGRAM, 0.0), (CB, 3592.0)]})
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["false_flips_per_hour"]["value"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("end", "station_material", "scored"),
+    [
+        # 15 s of station material alone is an island.
+        ("00:10:15", [("00:10:00", "00:10:15")], 0),
+        # Two pieces can't touch, so they leave a commercial between them.
+        ("00:10:15", [("00:10:00", "00:10:07"), ("00:10:07.1", "00:10:15")], 1),
+        # 15.1 s is too long.
+        ("00:10:15.1", [("00:10:00", "00:10:15.1")], 1),
+        # 10 s with a commercial in it is a commercial break like any other.
+        ("00:10:10", [("00:10:00", "00:10:05")], 1),
+        ("00:10:10", [], 1),
+    ],
+)
+def test_island_is_at_most_15_s_of_station_material_and_nothing_else(
+    recording_set: RecordingSet,
+    end: str,
+    station_material: list[tuple[str, str]],
+    scored: int,
+) -> None:
+    recording_set.add(
+        "a.mp4", 3600.0, [("00:10:00", end)], station_material=station_material
+    )
+    candidate = FakeCandidate("fake", {"a.mp4": [(PROGRAM, 0.0)]})
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["missed_commercial_breaks"] == {
+        "value": scored,
+        "based_on": {"commercial_breaks": scored},
+    }
+
+
+def test_program_between_a_commercial_break_and_an_island_is_not_a_bridge(
+    recording_set: RecordingSet,
+) -> None:
+    # A commercial break from 60 to 180 s, 10 s of program, then an island
+    # from 190 to 200 s. The candidate stays in the commercial break through
+    # both and leaves at 201 s. With no scored commercial break after it, the
+    # program is no bridge, so the exit is measured: 21 s late.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:01:00", "00:03:00"), ("00:03:10", "00:03:20")],
+        station_material=[("00:03:10", "00:03:20")],
+    )
+    candidate = FakeCandidate(
+        "fake", {"a.mp4": [(PROGRAM, 0.0), (CB, 60.0), (PROGRAM, 201.0)]}
+    )
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    one = {"commercial_breaks": 1}
+    assert overall["exit_delay_within_limit"] == {"value": 0.0, "based_on": one}
+    assert overall["exit_delay_median"] == {"value": 21.0, "based_on": one}
+    assert overall["missed_commercial_breaks"] == {"value": 0, "based_on": one}
+
+
+def test_program_on_both_sides_of_an_island_is_not_a_bridge(
+    recording_set: RecordingSet,
+) -> None:
+    # Commercial breaks from 60 to 180 s and 195 to 300 s, with an island
+    # from 185 to 190 s between them: 15 s from one to the other, but the
+    # island splits it, so neither side is a bridge. The candidate stays in
+    # from 60 to 301 s, so it is still in when the second one starts: the
+    # first one's exit is measured, and over 5 s.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:01:00", "00:03:00"), ("00:03:05", "00:03:10"), ("00:03:15", "00:05:00")],
+        station_material=[("00:03:05", "00:03:10")],
+    )
+    candidate = FakeCandidate(
+        "fake", {"a.mp4": [(PROGRAM, 0.0), (CB, 60.0), (PROGRAM, 301.0)]}
+    )
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    two = {"commercial_breaks": 2}
+    assert overall["exit_delay_within_limit"] == {"value": 0.5, "based_on": two}
+    assert overall["missed_commercial_breaks"] == {"value": 0, "based_on": two}

@@ -88,7 +88,8 @@ class ValidationReport:
     ``recording_count`` and ``total_length_seconds`` cover the listed recordings
     found in the data folder; ``skipped_count`` counts the recordings skipped for
     not being listed, and ``unlabeled_count`` those skipped for having no usable
-    label file. ``channels`` and ``commercial_break_count`` cover the
+    label file. ``channels``, ``commercial_break_count`` and
+    ``station_material_count`` cover the
     label files without errors; ``channels_without_logo`` lists those channels
     with no logo file. ``labeled`` holds the listed recordings found in the
     recordings folder that have a usable label file, sorted by file name.
@@ -102,6 +103,7 @@ class ValidationReport:
     total_length_seconds: float = 0.0
     channels: list[str] = field(default_factory=list)
     commercial_break_count: int = 0
+    station_material_count: int = 0
     channels_without_logo: list[str] = field(default_factory=list)
     labeled: list[LabeledRecording] = field(default_factory=list)
 
@@ -289,6 +291,9 @@ def _check_labels(
     report.channels = sorted({label_file.channel for label_file in usable.values()})
     report.commercial_break_count = sum(
         len(label_file.commercial_breaks) for label_file in usable.values()
+    )
+    report.station_material_count = sum(
+        len(label_file.station_material) for label_file in usable.values()
     )
 
     for entry in sorted(listed, key=lambda e: e.file_name):

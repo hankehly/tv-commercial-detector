@@ -13,12 +13,20 @@ from pathlib import Path
 
 import pytest
 from fake_detectors import FakeDetector
-from recording_sets import STARTED_AT, RecordingSet
+from recording_sets import STARTED_AT, RecordingSet, without_muting
 
 from tv_commercial_detector import cli, settings
 from tv_commercial_detector.benchmark import run
 from tv_commercial_detector.cli import main
-from tv_commercial_detector.detectors import Recording
+from tv_commercial_detector.detectors import DetectorKind, Recording
+from tv_commercial_detector.scorecard import (
+    LOOK_AHEAD_MEASURE_LABELS,
+    DetectorScorecard,
+    Scorecard,
+    ScoredRecording,
+    format_tables,
+)
+from tv_commercial_detector.scorer import Measure
 from tv_commercial_detector.settings import DATA_FOLDER_VARIABLE
 
 
@@ -48,6 +56,9 @@ def test_detector_that_finds_every_commercial_break_exactly_misses_none(
         "end_offset_median_size": {"value": 0.0, "based_on": {"commercial_breaks": 1}},
         "end_offset_p95_size": {"value": 0.0, "based_on": {"commercial_breaks": 1}},
         "end_offset_median": {"value": 0.0, "based_on": {"commercial_breaks": 1}},
+        "program_muted": {"value": 0.0, "based_on": {"seconds": 3480.0}},
+        "commercials_heard": {"value": 0.0, "based_on": {"seconds": 120.0}},
+        "station_material_heard": {"value": None, "based_on": {"seconds": 0.0}},
     }
     assert scored["errors"] == {}
 
@@ -175,7 +186,9 @@ def test_edge_offsets_give_median_and_95th_percentile_sizes_and_signed_medians(
     scorecard = recording_set.run(detector)
 
     overall = scorecard["detectors"][0]["overall"]
-    values = {name: measure["value"] for name, measure in overall.items()}
+    values = {
+        name: measure["value"] for name, measure in without_muting(overall).items()
+    }
     assert values == {
         "missed_commercial_breaks": 0,
         "false_flips_per_hour": 0.0,
@@ -427,6 +440,11 @@ def test_run_command_prints_the_scorecard_as_a_table_and_reports_errors(
         "End offset, median size": ["1.0 s (1)", "1.0 s (1)", "error"],
         "End offset, 95th percentile size": ["1.0 s (1)", "1.0 s (1)", "error"],
         "End offset, median": ["-1.0 s (1)", "-1.0 s (1)", "error"],
+        # a.mp4: the 30 s reported from 900 s are program; the 2 s before 62 s
+        # and the 1 s after 179 s are commercials.
+        "Program muted": ["30.0 s of 58.0 min", "30.0 s of 58.0 min", "error"],
+        "Commercials heard": ["3.0 s of 2.0 min", "3.0 s of 2.0 min", "error"],
+        "Station material heard": ["- of 0.0 s", "- of 0.0 s", "error"],
     }
     assert "ERROR fake on b.mp4: tool exited 1" in log
 
@@ -471,7 +489,7 @@ def test_edges_a_look_ahead_detector_puts_in_or_across_a_bridge_are_not_measured
 
     scorecard = recording_set.run(detector)
 
-    overall = scorecard["detectors"][0]["overall"]
+    overall = without_muting(scorecard["detectors"][0]["overall"])
     one = {"commercial_breaks": 1}
     assert overall == {
         "missed_commercial_breaks": {"value": 0, "based_on": {"commercial_breaks": 2}},
@@ -501,7 +519,7 @@ def test_edge_reported_well_before_a_bridge_is_still_measured(
 
     scorecard = recording_set.run(detector)
 
-    overall = scorecard["detectors"][0]["overall"]
+    overall = without_muting(scorecard["detectors"][0]["overall"])
     one, two = {"commercial_breaks": 1}, {"commercial_breaks": 2}
     assert overall == {
         "missed_commercial_breaks": {"value": 0, "based_on": two},
@@ -672,3 +690,178 @@ def test_commercial_break_a_look_ahead_detector_misses_before_a_bridge(
         "based_on": {"commercial_breaks": 1},
     }
     assert overall["false_flips_per_hour"]["value"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("reported", "station_material_heard", "program_muted"),
+    [
+        # The island isn't reported at all.
+        ([(60.0, 180.0)], 10.0, 0.0),
+        # It is reported, 2 s too long.
+        ([(60.0, 180.0), (600.0, 612.0)], 0.0, 2.0),
+        # It is reported in two pieces.
+        ([(60.0, 180.0), (600.0, 604.0), (605.0, 610.0)], 1.0, 0.0),
+    ],
+)
+def test_island_is_left_out_of_a_look_ahead_detectors_counts(
+    recording_set: RecordingSet,
+    reported: list[tuple[float, float]],
+    station_material_heard: float,
+    program_muted: float,
+) -> None:
+    # A commercial break from 60 to 180 s, and from 600 to 610 s a station ID
+    # with program on both sides: an island. Reported or not, it is neither a
+    # missed commercial break nor a false flip, and its edges aren't measured.
+    # What muting would lose and leave is counted all the same.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:01:00", "00:03:00"), ("00:10:00", "00:10:10")],
+        station_material=[("00:10:00", "00:10:10")],
+    )
+    detector = FakeDetector("fake", {"a.mp4": reported})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    one = {"commercial_breaks": 1}
+    assert without_muting(overall) == {
+        "missed_commercial_breaks": {"value": 0, "based_on": one},
+        "false_flips_per_hour": {"value": 0.0, "based_on": {"hours": 1.0}},
+        "start_offset_median_size": {"value": 0.0, "based_on": one},
+        "start_offset_p95_size": {"value": 0.0, "based_on": one},
+        "start_offset_median": {"value": 0.0, "based_on": one},
+        "end_offset_median_size": {"value": 0.0, "based_on": one},
+        "end_offset_p95_size": {"value": 0.0, "based_on": one},
+        "end_offset_median": {"value": 0.0, "based_on": one},
+    }
+    assert overall["program_muted"] == {
+        "value": program_muted,
+        "based_on": {"seconds": 3470.0},
+    }
+    assert overall["commercials_heard"] == {
+        "value": 0.0,
+        "based_on": {"seconds": 120.0},
+    }
+    assert overall["station_material_heard"] == {
+        "value": station_material_heard,
+        "based_on": {"seconds": 10.0},
+    }
+
+
+@pytest.mark.parametrize(
+    ("reported", "false_flips"),
+    [
+        # Starts 0.5 s early and ends 5 s late: the leeway a candidate gets.
+        ((599.5, 615.0), 0),
+        # Ends 20 s late: the program after the island is muted too long.
+        ((600.0, 630.0), 1),
+        # Starts 0.6 s early.
+        ((599.4, 610.0), 1),
+        # Starts a minute early.
+        ((540.0, 610.0), 1),
+    ],
+)
+def test_report_of_an_island_is_forgiven_only_near_its_edges(
+    recording_set: RecordingSet, reported: tuple[float, float], false_flips: int
+) -> None:
+    # An island from 600 to 610 s in an hour with no other commercial break.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:10:00", "00:10:10")],
+        station_material=[("00:10:00", "00:10:10")],
+    )
+    detector = FakeDetector("fake", {"a.mp4": [reported]})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["false_flips_per_hour"]["value"] == false_flips
+
+
+def test_program_on_both_sides_of_an_island_is_not_a_bridge_for_a_look_ahead_detector(
+    recording_set: RecordingSet,
+) -> None:
+    # Commercial breaks from 60 to 180 s and 195 to 300 s, with an island
+    # from 185 to 190 s between them. The island splits the 15 s between
+    # them, so neither side is a bridge, and the one report from 60 to 300 s
+    # has every edge measured: 120 s late at the first end, 135 s early at
+    # the second start.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:01:00", "00:03:00"), ("00:03:05", "00:03:10"), ("00:03:15", "00:05:00")],
+        station_material=[("00:03:05", "00:03:10")],
+    )
+    detector = FakeDetector("fake", {"a.mp4": [(60.0, 300.0)]})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    two = {"commercial_breaks": 2}
+    assert overall["start_offset_median"] == {"value": -67.5, "based_on": two}
+    assert overall["end_offset_median"] == {"value": 60.0, "based_on": two}
+
+
+def test_report_covering_an_island_too_short_to_overlap_is_forgiven(
+    recording_set: RecordingSet,
+) -> None:
+    # An island of 0.4 s can't be overlapped by more than 0.5 s, so a report
+    # that covers all of it is forgiven instead.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:10:00", "00:10:00.4")],
+        station_material=[("00:10:00", "00:10:00.4")],
+    )
+    detector = FakeDetector("fake", {"a.mp4": [(600.0, 600.4)]})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["false_flips_per_hour"]["value"] == 0.0
+
+
+def test_reported_commercial_breaks_that_overlap_are_muted_once(
+    recording_set: RecordingSet,
+) -> None:
+    # Labels 60 to 180 s. The two reported pieces share 100 to 120 s, and the
+    # second runs 5 s past the labeled end.
+    recording_set.add("a.mp4", 3600.0, [("00:01:00", "00:03:00")])
+    detector = FakeDetector("fake", {"a.mp4": [(60.0, 120.0), (100.0, 185.0)]})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["program_muted"]["value"] == 5.0
+    assert overall["commercials_heard"]["value"] == 0.0
+
+
+def test_short_muting_totals_keep_their_tenths_in_the_printed_table() -> None:
+    # 0.4 s of station material, all of it heard: the table must not say
+    # "0.4 s of 0 s".
+    measures = {
+        name: Measure(0, {"commercial_breaks": 0}) for name in LOOK_AHEAD_MEASURE_LABELS
+    }
+    measures["false_flips_per_hour"] = Measure(0.0, {"hours": 1.0})
+    measures["program_muted"] = Measure(0.0, {"seconds": 3599.6})
+    measures["commercials_heard"] = Measure(None, {"seconds": 0.0})
+    measures["station_material_heard"] = Measure(0.4, {"seconds": 0.4})
+    scorecard = Scorecard(
+        started_at=STARTED_AT,
+        recordings=[ScoredRecording("a.mp4", "NTV", 1.0, 0)],
+        detectors=[
+            DetectorScorecard(
+                "fake",
+                DetectorKind.LOOK_AHEAD,
+                overall=measures,
+                per_recording={"a.mp4": measures},
+            )
+        ],
+    )
+
+    lines = format_tables(scorecard)
+
+    [row] = [line for line in lines if line.startswith("Station material heard")]
+    assert re.split(r" {2,}", row)[1:] == ["0.4 s of 0.4 s", "0.4 s of 0.4 s"]

@@ -1,3 +1,6 @@
+# Labeled on 5 December 2026 under ADR 0002, which counted only commercials.
+# Under ADR 0005 it needs relabeling: grow each commercial break to take in the
+# station material next to it, and mark that station material.
 recording = "a6320003d2afc9ccbc8d27efd2f752b06f6f39b27beff1feec87475459520a0b"
 channel = "NTV"
 commercial_breaks = [

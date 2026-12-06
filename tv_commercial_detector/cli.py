@@ -400,7 +400,8 @@ def _validate() -> int:
         f"errors {len(report.errors)}."
     )
     logger.info(
-        f"Labeled {report.commercial_break_count} commercial breaks on "
+        f"Labeled {report.commercial_break_count} commercial breaks, with "
+        f"{report.station_material_count} stretches of station material, on "
         f"{len(report.channels)} channels: {', '.join(report.channels) or 'none'}. "
         f"Skipped {report.unlabeled_count} without a usable label file."
     )
