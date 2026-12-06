@@ -15,6 +15,30 @@ from tv_commercial_detector.benchmark import run
 from tv_commercial_detector.detectors import Candidate, LookAheadDetector
 from tv_commercial_detector.media_probe import ProbeResult
 
+MUTING_MEASURES = ("program_muted", "commercials_heard", "station_material_heard")
+"""The measures of what muting every reported commercial break loses and leaves."""
+
+
+def without_muting(measures: dict) -> dict:
+    """Leave the muting measures out of a detector's measures.
+
+    Parameters
+    ----------
+    measures : dict
+        A detector's measures, by name, as the scorecard saves them.
+
+    Returns
+    -------
+    dict
+        The other measures, for a test that is about those alone.
+    """
+    return {
+        name: measure
+        for name, measure in measures.items()
+        if name not in MUTING_MEASURES
+    }
+
+
 STARTED_AT = datetime(2026, 11, 8, 14, 3, 22, tzinfo=timezone(timedelta(hours=9)))
 
 
@@ -87,6 +111,7 @@ class RecordingSet:
         channel: str = "TBS",
         frame_rate: float | None = None,
         content: bytes | None = None,
+        station_material: list[tuple[str, str]] | None = None,
     ) -> None:
         """Add a placeholder recording, its row in the list and its label file.
 
@@ -106,6 +131,9 @@ class RecordingSet:
         content : bytes | None
             The placeholder's bytes, which give its fingerprint; its file name
             when ``None``.
+        station_material : list[tuple[str, str]] | None
+            The labeled station material inside its commercial breaks, as
+            written start and end times; none when ``None``.
         """
         content = name.encode() if content is None else content
         fingerprint = hashlib.sha256(content).hexdigest()
@@ -118,14 +146,17 @@ class RecordingSet:
         with self.recording_list.open("a") as f:
             f.write(f"{name},{len(content)},{fingerprint},{length_seconds}\n")
         self.labels_folder.mkdir(exist_ok=True)
-        entries = ", ".join(
-            f'{{ start = "{start}", end = "{end}" }}'
-            for start, end in commercial_breaks
+        entries, station_entries = (
+            ", ".join(
+                f'{{ start = "{start}", end = "{end}" }}' for start, end in listed
+            )
+            for listed in (commercial_breaks, station_material or [])
         )
         (self.labels_folder / f"{Path(name).stem}.toml").write_text(
             f'recording = "{fingerprint}"\n'
             f'channel = "{channel}"\n'
             f"commercial_breaks = [{entries}]\n"
+            f"station_material = [{station_entries}]\n"
         )
         self.lengths[name] = length_seconds
         if frame_rate is not None:

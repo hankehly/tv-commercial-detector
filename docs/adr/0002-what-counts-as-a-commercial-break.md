@@ -1,5 +1,7 @@
 # Only commercials make a commercial break
 
+> **Superseded on 6 December 2026 by [ADR 0005](0005-commercial-breaks-include-station-material.md):** a commercial break is now a run of commercials and station material. This file is kept as the record of the earlier rule.
+
 A commercial break is a continuous run of commercials: advertising spots from someone other than the channel. Everything the channel airs itself counts as program, wherever it sits: promos, the channel's own campaign spots, sponsor credits (full-screen or laid over the program), station IDs, next-episode previews and coming-up-next cards. There is no exception, so one of these between two commercials ends one commercial break and starts another. In-program advertising (「PR」 segments, product placement) and whole-slot shopping programs (通販番組) count as program, as before.
 
 The rule comes from labeling the first pilot recording (NTV, recorded 1 November 2026, labeled 5 December 2026). The promos, sponsor credits and coming-up-next card around its commercials felt like watching the channel's own programming, not a third party's commercial, so the labels left them out. That reading replaced the rule below, which had been written before any recording was labeled.

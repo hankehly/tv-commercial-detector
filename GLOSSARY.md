@@ -7,7 +7,7 @@ Telling commercial breaks apart from programs in Japanese TV broadcasts, live or
 ### Broadcast content
 
 **Program**:
-Everything on air that is not a commercial break: the dramas, news, variety and other content listed in the TV guide, and what the channel itself airs around them (promos, sponsor credits, station IDs, next-episode previews and coming-up-next cards). In-program advertising and shopping programs that fill a whole time slot (通販番組) count as program too.
+Everything on air that is not a commercial break: the dramas, news, variety and other content listed in the TV guide, with everything a program makes for itself (its opening, ending credits, recaps, teasers and next-episode preview). In-program advertising and shopping programs that fill a whole time slot (通販番組) count as program too.
 _Avoid_: show, main content
 
 **Commercial**:
@@ -15,27 +15,31 @@ A single advertising spot from an advertiser other than the channel, usually 15 
 _Avoid_: ad, advert, CM, spot
 
 **Commercial break**:
-A continuous run of commercials, from the first picture of its first commercial to the first picture after its last one. Nothing else belongs to it: when the channel airs something of its own between two commercials (a promo, sponsor credit or station ID), one commercial break ends before it and the next starts after it.
+A continuous run of commercials and station material, in any mix: everything on air between two stretches of program, from the first picture that is not program to the first picture of the program that follows. It may hold no commercial at all, such as a station ID between two programs.
 _Avoid_: break, ad break, CM break, non-program
 
+**Station material**:
+What the channel airs for itself around the programs: promos, station IDs, coming-up-next cards and most sponsor credits. It is part of a commercial break, and the labels mark it inside one.
+_Avoid_: station content, interstitial, filler
+
 **Promo**:
-A spot in which the channel advertises itself: its other programs (番宣), events, campaigns or films. Counts as program, wherever it sits.
+A spot in which the channel advertises itself: its other programs (番宣), events, campaigns or films. Station material.
 _Avoid_: trailer, teaser
 
 **Station ID**:
-A short channel identification or jingle. Counts as program, wherever it sits.
+A short channel identification or jingle. Station material.
 _Avoid_: ident, bumper
 
 **Sponsor credit**:
-A card naming a program's sponsors (提供クレジット, "この番組は…の提供でお送りします"). Counts as program, whether it fills the screen or is laid over the program.
+A card naming a program's sponsors (提供クレジット, "この番組は…の提供でお送りします"). Station material when it fills the screen or runs over highlight footage with only an announcer and music; program when it is laid over the program while the program's own sound carries on.
 _Avoid_: sponsor card, billboard
 
 **Next-episode preview**:
-A short look at the program's next episode (次回予告), shown after the program has ended. Counts as program, wherever it sits.
+A short look at the program's next episode (次回予告). Counts as program: the program makes it from its own footage.
 _Avoid_: trailer
 
 **Coming-up-next card**:
-A short card announcing the program that starts next (「このあとは」). Counts as program, wherever it sits.
+A short card announcing the program that starts next (「このあとは」). Station material.
 
 **In-program advertising**:
 Advertising that is part of the program itself, such as a segment marked「PR」 or product placement. Counts as program.
@@ -66,7 +70,7 @@ The folder, kept out of version control, that holds the benchmark's local and pr
 _Avoid_: data directory, media folder
 
 **Label**:
-A human-marked start and end of one commercial break in a recording. Between them, a recording's labels say what was really on air at every moment.
+A human-marked start and end of one commercial break in a recording, or of one stretch of station material inside a commercial break. Between them, a recording's labels say what was really on air at every moment.
 _Avoid_: annotation, tag
 
 **Label file**:
@@ -112,5 +116,18 @@ A labeled commercial break during which the detector never reports `COMMERCIAL_B
 A switch away from what the labels say, including a switch to `UNKNOWN`, that no labeled start or end caused. For example, reporting `COMMERCIAL_BREAK` in the middle of a program.
 
 **Bridge**:
-A stretch of program of 15 s or less between two commercial breaks, such as a sponsor credit between two runs of commercials. It is program, not part of either commercial break, and the labels record it as such; the scorer forgives it, so a detector is not marked down for staying in `COMMERCIAL_BREAK` through it, nor for leaving during it and coming back.
+A stretch of program of 15 s or less between two commercial breaks, such as a program's closing card between two runs of commercials. It is program, not part of either commercial break, and the labels record it as such; the scorer forgives it, so a detector is not marked down for staying in `COMMERCIAL_BREAK` through it, nor for leaving during it and coming back.
 _Avoid_: short gap
+
+**Island**:
+A commercial break of 15 s or less with no commercial in it, such as a station ID between two programs. It is a commercial break, and the labels record it as one; the scorer forgives it, so a detector is not marked down for staying in `PROGRAM` through it, nor for entering during it and leaving again within 5 s of its end.
+_Avoid_: blip, short break
+
+**Program muted**:
+How many seconds of program the detector reports as `COMMERCIAL_BREAK`: what a viewer who mutes every reported commercial break would lose. Every second counts, bridges and islands included.
+
+**Commercials heard**:
+How many seconds of commercials the detector reports as anything but `COMMERCIAL_BREAK`: what that viewer would still hear. Every second counts.
+
+**Station material heard**:
+The same for station material, counted apart from commercials, so the benchmark shows which of the two a detector misses.

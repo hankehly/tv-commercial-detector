@@ -85,6 +85,7 @@ def write_labels(
     content: bytes = b"video",
     channel: str = "TBS",
     commercial_breaks: str = "[]",
+    station_material: str | None = None,
 ) -> Path:
     """Write a label file for a placeholder recording.
 
@@ -100,6 +101,9 @@ def write_labels(
         The channel to write.
     commercial_breaks : str
         The TOML value written for ``commercial_breaks``.
+    station_material : str | None
+        The TOML value written for ``station_material``, or ``None`` to leave
+        the field out.
 
     Returns
     -------
@@ -111,6 +115,11 @@ def write_labels(
         f'recording = "{fingerprint(content)}"\n'
         f'channel = "{channel}"\n'
         f"commercial_breaks = {commercial_breaks}\n"
+        + (
+            ""
+            if station_material is None
+            else f"station_material = {station_material}\n"
+        )
     )
     return path
 
@@ -761,6 +770,164 @@ def test_commercial_break_can_end_at_the_last_tenth_of_the_recording(
     assert report.commercial_break_count == 1
 
 
+TWO_COMMERCIAL_BREAKS = """[
+  { start = "00:10:00", end = "00:12:00" },
+  { start = "00:20:00", end = "00:20:10" },
+]"""
+
+
+def station_material_errors(
+    data_folder: Path,
+    recording_list: Path,
+    labels_folder: Path,
+    station_material: str,
+    commercial_breaks: str = TWO_COMMERCIAL_BREAKS,
+) -> list[str]:
+    """Validate one recording labeled with some station material.
+
+    Parameters
+    ----------
+    data_folder : Path
+        The data folder.
+    recording_list : Path
+        The list of recordings.
+    labels_folder : Path
+        The folder for label files.
+    station_material : str
+        The TOML value written for ``station_material``.
+    commercial_breaks : str
+        The TOML value written for ``commercial_breaks``.
+
+    Returns
+    -------
+    list[str]
+        The message of each error, all of which are about the label file.
+    """
+    add_recording(data_folder, "a.mp4")
+    recording_list.write_text(HEADER + list_row("a.mp4"))
+    write_labels(
+        labels_folder,
+        "a.toml",
+        commercial_breaks=commercial_breaks,
+        station_material=station_material,
+    )
+
+    report = validate(
+        data_folder, recording_list, labels_folder, FakeProbe({"a.mp4": BOTH_TRACKS})
+    )
+
+    assert {e.subject for e in report.errors} <= {"a.toml"}
+    return [e.message for e in report.errors]
+
+
+@pytest.mark.parametrize(
+    "station_material",
+    [
+        "[]",
+        # At the start, in the middle and at the end of a commercial break.
+        """[
+  { start = "00:10:00", end = "00:10:15" },
+  { start = "00:11:00.5", end = "00:11:15.5" },
+  { start = "00:11:50", end = "00:12:00" },
+]""",
+        # A commercial break with no commercial in it.
+        '[{ start = "00:20:00", end = "00:20:10" }]',
+        # In any order.
+        """[
+  { start = "00:20:00", end = "00:20:05" },
+  { start = "00:10:00", end = "00:10:15" },
+]""",
+    ],
+)
+def test_station_material_inside_commercial_breaks_passes(
+    data_folder: Path, recording_list: Path, labels_folder: Path, station_material: str
+) -> None:
+    assert (
+        station_material_errors(
+            data_folder, recording_list, labels_folder, station_material
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    ("station_material", "span"),
+    [
+        ('[{ start = "00:15:00", end = "00:15:10" }]', "00:15:00 to 00:15:10"),
+        ('[{ start = "00:09:55", end = "00:10:05" }]', "00:09:55 to 00:10:05"),
+        ('[{ start = "00:11:55", end = "00:12:00.1" }]', "00:11:55 to 00:12:00.1"),
+        ('[{ start = "00:10:00", end = "00:20:10" }]', "00:10:00 to 00:20:10"),
+    ],
+)
+def test_station_material_outside_a_commercial_break_is_an_error(
+    data_folder: Path,
+    recording_list: Path,
+    labels_folder: Path,
+    station_material: str,
+    span: str,
+) -> None:
+    assert station_material_errors(
+        data_folder, recording_list, labels_folder, station_material
+    ) == [
+        f"station material 1 ({span}): isn't inside a commercial break; station "
+        "material is part of a commercial break, so mark the commercial break "
+        "around it"
+    ]
+
+
+def test_station_material_that_overlaps_or_touches_is_an_error(
+    data_folder: Path, recording_list: Path, labels_folder: Path
+) -> None:
+    assert station_material_errors(
+        data_folder,
+        recording_list,
+        labels_folder,
+        """[
+  { start = "00:10:00", end = "00:10:15" },
+  { start = "00:10:10", end = "00:10:30" },
+  { start = "00:10:30", end = "00:10:45" },
+]""",
+    ) == [
+        "station material stretches 1 (00:10:00 to 00:10:15) and 2 (00:10:10 to "
+        "00:10:30) overlap",
+        "station material stretches 2 (00:10:10 to 00:10:30) and 3 (00:10:30 to "
+        "00:10:45) touch; touching station material is one stretch, so join them",
+    ]
+
+
+def test_station_material_with_a_bad_time_is_an_error(
+    data_folder: Path, recording_list: Path, labels_folder: Path
+) -> None:
+    assert station_material_errors(
+        data_folder,
+        recording_list,
+        labels_folder,
+        """[
+  { start = "10:00", end = "00:10:15" },
+  { start = "00:11:00", end = "00:11:00" },
+]""",
+    ) == [
+        "station material 1 (10:00 to 00:10:15): can't read the start 10:00; write "
+        "times in quotes as hh:mm:ss or hh:mm:ss.d",
+        "station material 2 (00:11:00 to 00:11:00): doesn't end after it starts",
+    ]
+
+
+def test_station_material_is_not_checked_against_unreadable_commercial_breaks(
+    data_folder: Path, recording_list: Path, labels_folder: Path
+) -> None:
+    assert station_material_errors(
+        data_folder,
+        recording_list,
+        labels_folder,
+        '[{ start = "00:10:00", end = "00:10:15" }]',
+        commercial_breaks='[{ start = "00:10:00", end = "12:00" }]',
+    ) == [
+        "commercial break 1 (00:10:00 to 12:00): can't read the end 12:00; write "
+        "times in quotes as hh:mm:ss or hh:mm:ss.d"
+    ]
+
+
 FINGERPRINT_LINE = f'recording = "{fingerprint(b"video")}"\n'
 RECORDING_HINT = (
     "recording must be the recording's fingerprint, in quotes, copied from the "
@@ -796,8 +963,20 @@ BREAKS_HINT = (
             FINGERPRINT_LINE + 'channel = "TBS"\ncommercial_break = []\n',
             [
                 "unknown field commercial_break; the fields are recording, "
-                "channel and commercial_breaks"
+                "channel, commercial_breaks and station_material"
             ],
+        ),
+        (
+            FINGERPRINT_LINE + 'channel = "TBS"\nstation_material = "none"\n',
+            [
+                "station_material must be a list like "
+                '[{ start = "00:15:03", end = "00:15:13" }]'
+            ],
+        ),
+        (
+            FINGERPRINT_LINE
+            + 'channel = "TBS"\nstation_material = [{ start = "00:01:00" }]\n',
+            ["station material 1 must have a start and an end, and nothing else"],
         ),
         (
             FINGERPRINT_LINE + 'channel = "TBS"\ncommercial_breaks = "none"\n',

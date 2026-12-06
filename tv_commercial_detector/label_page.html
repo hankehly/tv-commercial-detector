@@ -21,6 +21,10 @@
   --cb-soft: #fbebe2;
   --cb-span: rgba(214, 96, 36, 0.55);
   --cb-tint: rgba(224, 96, 32, 0.3);
+  --sm: #6b3fa0;
+  --sm-soft: #f0e8fa;
+  --sm-span: rgba(107, 63, 160, 0.9);
+  --sm-tint: rgba(125, 70, 200, 0.42);
   --head: #d02f2f;
   --ok: #1d7a4c;
   --bad: #b3261e;
@@ -44,6 +48,10 @@
     --cb-soft: #3b2418;
     --cb-span: rgba(255, 140, 80, 0.6);
     --cb-tint: rgba(255, 130, 60, 0.3);
+    --sm: #cdaaff;
+    --sm-soft: #2d2145;
+    --sm-span: rgba(190, 150, 255, 0.95);
+    --sm-tint: rgba(170, 120, 255, 0.42);
     --head: #ff6b6b;
     --ok: #63d69d;
     --bad: #ff8a80;
@@ -87,12 +95,15 @@ kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 
 .here { font-weight: 600; padding: 3px 12px; border-radius: 999px; }
 .here.program { background: var(--program-soft); color: var(--program); }
 .here.cb { background: var(--cb-soft); color: var(--cb); }
+.here.sm { background: var(--sm-soft); color: var(--sm); }
 .clock { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .clock b { font-size: 18px; }
 
 .timeline { position: relative; height: 28px; background: var(--program-soft); border-radius: 6px; cursor: pointer; overflow: hidden; user-select: none; }
 .tl-break { position: absolute; top: 0; bottom: 0; background: var(--cb-span); min-width: 2px; }
 .tl-open { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--cb); }
+.tl-station { position: absolute; top: 55%; bottom: 0; background: var(--sm-span); min-width: 2px; }
+.tl-open.sm { border-left-color: var(--sm); }
 .tl-head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--head); transform: translateX(-1px); pointer-events: none; }
 .tl-labels { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 2px; }
 
@@ -103,6 +114,7 @@ kbd { border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .btn.cb { background: var(--cb-soft); color: var(--cb); border-color: var(--cb); font-weight: 600; font-size: 14px; padding: 7px 14px; }
+.btn.sm { background: var(--sm-soft); color: var(--sm); border-color: var(--sm); font-weight: 600; font-size: 14px; padding: 7px 14px; }
 .btn.tiny { padding: 1px 7px; font-size: 12px; border-radius: 6px; }
 .btn.link { border: 0; background: none; color: var(--accent); padding: 0 2px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .btn.link:hover { text-decoration: underline; }
@@ -136,6 +148,7 @@ details.help { margin-top: 12px; }
 details.help summary { cursor: pointer; font-weight: 600; }
 details.help table { border-collapse: collapse; margin: 6px 0; }
 details.help td { padding: 2px 12px 2px 0; vertical-align: top; }
+details.help td:first-child { white-space: nowrap; }
 details.help ol { margin: 6px 0; padding-left: 20px; }
 
 .pane-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 12px 4px; font-size: 13px; }
@@ -145,6 +158,9 @@ table.bt { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.bt th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 2px 6px; position: sticky; top: 0; background: var(--surface); }
 table.bt td { padding: 2px 6px; border-top: 1px solid var(--border); white-space: nowrap; }
 table.bt tr.at td { background: var(--cb-soft); }
+table.bt tr.sm td { color: var(--sm); }
+table.bt tr.sm td:first-child { font-weight: 600; }
+table.bt tr.sm.at td { background: var(--sm-soft); }
 table.bt tr.bad td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
 table.bt td.acts { text-align: right; }
 .empty { color: var(--muted); padding: 6px; }
@@ -156,6 +172,8 @@ table.bt td.acts { text-align: right; }
 .th.in-break { border-color: var(--cb); }
 .th.in-break::after { content: ""; position: absolute; inset: 0; background: var(--cb-tint); }
 .th.open { border-color: var(--cb); border-style: dashed; }
+.th.in-station { border-color: var(--sm); }
+.th.in-station::after { content: ""; position: absolute; inset: 0; background: var(--sm-tint); }
 .th.now { outline: 3px solid var(--head); outline-offset: -1px; z-index: 1; }
 
 dialog { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); width: min(860px, 92vw); padding: 16px 18px; }
@@ -211,7 +229,9 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
     <div class="marks">
       <button class="btn cb" type="button" id="btn-start">Commercial break starts here <kbd>S</kbd></button>
       <button class="btn cb" type="button" id="btn-end">Commercial break ends here <kbd>E</kbd></button>
-      <button class="btn" type="button" id="btn-to-end" title="For a commercial break still running when the recording stops">It runs to the end of the recording</button>
+      <button class="btn sm" type="button" id="btn-sm-start" title="Inside a commercial break: the channel's own promos, station IDs, sponsor credit cards and the like">Station material starts here <kbd>Shift</kbd> <kbd>S</kbd></button>
+      <button class="btn sm" type="button" id="btn-sm-end">Station material ends here <kbd>Shift</kbd> <kbd>E</kbd></button>
+      <button class="btn" type="button" id="btn-to-end" title="For a commercial break, or station material, still running when the recording stops">It runs to the end of the recording</button>
       <button class="btn" type="button" id="btn-undo" disabled title="⌘Z">Undo</button>
     </div>
     <div class="say" id="say" role="status"></div>
@@ -255,7 +275,7 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
         <div class="row">
           <button class="btn tiny" type="button" id="btn-load">Load a label file or backup…</button>
           <button class="btn tiny" type="button" id="btn-backup">Download a backup of everything</button>
-          <button class="btn tiny" type="button" id="btn-clear">Remove this recording's commercial breaks</button>
+          <button class="btn tiny" type="button" id="btn-clear">Remove this recording's commercial breaks and station material</button>
           <input type="file" id="file" accept=".toml,.json" hidden>
         </div>
       </div>
@@ -265,19 +285,27 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
       <summary>How to label</summary>
       <ol>
         <li>Find a commercial break in the pictures on the right (one every 10 seconds) and click the picture just before it.</li>
-        <li>Play, then step one picture at a time until the <b>first picture of the commercial break</b> is showing. Press <kbd>S</kbd>.</li>
+        <li>Play, then step one picture at a time until the <b>first picture of the commercial break</b> is showing: the first picture that isn't the program. Press <kbd>S</kbd>.</li>
         <li>Move to where the program comes back and stop on the <b>first picture of the program</b>. Press <kbd>E</kbd>.</li>
+        <li>Mark each stretch of <b>station material</b> in the commercial break, on the way or afterwards: stop on its first picture and press <kbd>Shift</kbd> <kbd>S</kbd>, then on the first picture after it and press <kbd>Shift</kbd> <kbd>E</kbd>. Whatever is left unmarked in the commercial break is commercials.</li>
         <li>To correct a mark, stop on the right picture within 10 seconds of it and press the same key again, or use <b>Start here</b> / <b>End here</b> on its row.</li>
         <li>When the whole recording is done, tick <b>I've finished this recording</b> and download the label file.</li>
       </ol>
-      <p><b>What counts as a commercial break:</b> a run of commercials — advertising from someone other than the channel. What the channel airs itself is program, wherever it sits: promos for its programs, its own campaign spots, sponsor credits (full-screen or laid over the program), station IDs, next-episode previews and coming-up-next cards. When one of those sits between two commercials, end the commercial break before it and start a new one after it, however short the gap. In-program advertising and shopping programs that fill a whole slot are program. Commercial breaks that touch are one commercial break.</p>
+      <p><b>What counts as a commercial break:</b> everything between two stretches of program: a continuous run of commercials and station material, in any mix. Commercial breaks that touch are one commercial break.</p>
+      <table>
+        <tr><td><b>Commercial</b></td><td>Advertising from someone other than the channel, including public-service spots such as ACジャパン. Leave it unmarked inside the commercial break.</td></tr>
+        <tr><td><b>Station material</b></td><td>What the channel airs for itself around the programs: promos for its programs (番宣), its own campaign spots, station IDs and jingles, coming-up-next cards, and sponsor credits on a full-screen card or over highlight footage with only an announcer and music. Stretches that touch are one stretch.</td></tr>
+        <tr><td><b>Program</b></td><td>The show and everything the show itself makes: its opening, ending credits, recaps, teasers and next-episode preview (次回予告). Also a sponsor credit laid over the show while the show's own sound carries on, in-program advertising, shopping programs that fill a whole slot, and short programs listed in the TV guide. Never part of a commercial break.</td></tr>
+      </table>
+      <p>A commercial break made only of station material, such as a station ID between two programs, is still marked as a commercial break with <kbd>S</kbd> and <kbd>E</kbd>, and then as station material over the same pictures.</p>
       <table>
         <tr><td><kbd>Space</kbd></td><td>Play or pause</td></tr>
         <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>One picture back or forward</td></tr>
         <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>One second back or forward (with <kbd>Shift</kbd>: 10 seconds)</td></tr>
         <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Slower or faster</td></tr>
         <tr><td><kbd>S</kbd> <kbd>E</kbd></td><td>The commercial break starts or ends on this picture</td></tr>
-        <tr><td><kbd>⌘Z</kbd></td><td>Undo the last change to the commercial breaks</td></tr>
+        <tr><td><kbd>Shift</kbd> <kbd>S</kbd> &nbsp; <kbd>Shift</kbd> <kbd>E</kbd></td><td>Station material starts or ends on this picture</td></tr>
+        <tr><td><kbd>⌘Z</kbd></td><td>Undo the last change to the commercial breaks or station material</td></tr>
       </table>
       <p class="muted">Your work is saved in this browser as you go. Times are written to the tenth of a second. Sound is silent above 4× speed.</p>
     </details>
@@ -356,7 +384,7 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
   const hoursText = seconds => (seconds / 3600).toFixed(1) + ' h';
 
   // ---------- saved state ----------
-  const blank = rec => ({ channel: rec.channel, breaks: [], nextId: 1, logo: '', notes: '', spentMs: 0, finished: false, pos: 0 });
+  const blank = rec => ({ channel: rec.channel, breaks: [], station: [], nextId: 1, logo: '', notes: '', spentMs: 0, finished: false, pos: 0 });
   function adopt(saved) {
     const s = saved && typeof saved === 'object' ? saved : {};
     // Work saved for a recording that isn't on the page this time (its drive unplugged when the
@@ -380,11 +408,15 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
 
   let rec = RECS.find(r => r.file === state.current);
   let st = state.recs[rec.file];
-  const history = {};              // file -> earlier lists of commercial breaks, for Undo
+  const history = {};              // file -> earlier lists of commercial breaks and station material, for Undo
   const undoStack = () => (history[rec.file] = history[rec.file] || []);
 
-  // ---------- the commercial breaks ----------
-  const sorted = () => st.breaks.slice().sort((a, b) => a.start - b.start);
+  // ---------- the commercial breaks, and the station material inside them ----------
+  // The two lists are marked the same way; `list` is where a recording's state keeps each,
+  // and `field` what the label file calls it.
+  const BREAK = { list: 'breaks', field: 'commercial_breaks', name: 'commercial break', Name: 'Commercial break', both: 'Commercial breaks', one: 'commercial break', startKey: 'S', endKey: 'E' };
+  const STATION = { list: 'station', field: 'station_material', name: 'station material', Name: 'Station material', both: 'Station material', one: 'station material stretch', startKey: 'Shift S', endKey: 'Shift E' };
+  const sorted = (kind = BREAK) => st[kind.list].slice().sort((a, b) => a.start - b.start);
   const isOpen = b => b.end == null && !b.toEnd;
   const endFrame = b => b.toEnd ? rec.frames : b.end;
   const endTenths = b => b.toEnd ? rec.lastTenth : (b.end == null ? null : tenthsOfFrame(b.end));
@@ -399,23 +431,41 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
   function findProblems() {
     const out = [];
     if (channelProblem(st.channel)) out.push({ id: null, text: channelProblem(st.channel) });
-    const list = sorted();
-    list.forEach((b, i) => {
-      const s = tenthsOfFrame(b.start), e = endTenths(b);
-      if (e == null) out.push({ id: b.id, text: 'Commercial break ' + (i + 1) + ' (starts ' + fmtTenths(s) + ') has no end yet.' });
-      else if (e <= s) out.push({ id: b.id, text: 'Commercial break ' + (i + 1) + ' ends at or before its start (' + fmtTenths(s) + ' to ' + fmtTenths(e) + ').' });
-      if (i > 0) {
-        const prev = list[i - 1];
-        const prevEnd = endTenths(prev) == null ? tenthsOfFrame(prev.start) : endTenths(prev);
-        if (s <= prevEnd) out.push({ id: b.id, text: 'Commercial breaks ' + i + ' and ' + (i + 1) + ' overlap or touch at ' + fmtTenths(s) + '. Touching ones are one commercial break: join them.' });
-      }
-    });
+    for (const kind of [BREAK, STATION]) {
+      const list = sorted(kind);
+      list.forEach((b, i) => {
+        const s = tenthsOfFrame(b.start), e = endTenths(b);
+        if (e == null) out.push({ id: b.id, text: kind.Name + ' ' + (i + 1) + ' (starts ' + fmtTenths(s) + ') has no end yet.' });
+        else if (e <= s) out.push({ id: b.id, text: kind.Name + ' ' + (i + 1) + ' ends at or before its start (' + fmtTenths(s) + ' to ' + fmtTenths(e) + ').' });
+        else if (kind === STATION && !insideBreak(b)) out.push({ id: b.id, text: 'Station material ' + (i + 1) + ' (' + fmtTenths(s) + ' to ' + fmtTenths(e) + ') isn\'t inside a commercial break. Station material is part of a commercial break: mark the commercial break around it.' });
+        if (i > 0) {
+          const prev = list[i - 1];
+          const prevEnd = endTenths(prev) == null ? tenthsOfFrame(prev.start) : endTenths(prev);
+          if (s <= prevEnd) out.push({ id: b.id, text: kind.both + ' ' + i + ' and ' + (i + 1) + ' overlap or touch at ' + fmtTenths(s) + '. Touching ones are one ' + (kind === BREAK ? 'commercial break' : 'stretch') + ': join them.' });
+        }
+      });
+    }
     return out;
   }
 
+  // Whether a finished stretch of station material sits inside one commercial break, by the
+  // times the label file will hold. Inside a commercial break with no end yet it passes too:
+  // that commercial break is already a problem of its own, and its end isn't known.
+  function insideBreak(s) {
+    const from = tenthsOfFrame(s.start), to = endTenths(s);
+    const breaks = sorted();
+    return breaks.some((b, i) => {
+      const start = tenthsOfFrame(b.start);
+      if (from < start) return false;
+      if (isOpen(b)) return i === breaks.length - 1 || to <= tenthsOfFrame(breaks[i + 1].start);
+      return to <= endTenths(b);
+    });
+  }
+
   // Where picture n sits: in the program, in a finished commercial break, or after a start with no end yet.
-  function where(n) {
-    const list = sorted();
+  // Asked about station material, 'break' means inside a finished stretch of it and 'program' outside any.
+  function where(n, kind = BREAK) {
+    const list = sorted(kind);
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
       if (n < b.start) break;
@@ -427,7 +477,7 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
   }
 
   function change(fn) {
-    undoStack().push(JSON.stringify({ breaks: st.breaks, nextId: st.nextId }));
+    undoStack().push(JSON.stringify({ breaks: st.breaks, station: st.station, nextId: st.nextId }));
     if (undoStack().length > 100) undoStack().shift();
     fn();
     persist();
@@ -441,53 +491,69 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
     renderBreaks();
     say('Undone.', 'ok');
   }
-  const numberOf = b => sorted().findIndex(x => x.id === b.id) + 1;
+  const numberOf = (b, kind = BREAK) => sorted(kind).findIndex(x => x.id === b.id) + 1;
   const spanText = b => fmtTenths(tenthsOfFrame(b.start)) + ' to ' + fmtTenths(endTenths(b)) + ' (' + fmtLength(endTenths(b) - tenthsOfFrame(b.start)) + ')';
 
-  function markStart() {
+  function markStart(kind = BREAK) {
     const n = stop();
-    const near = st.breaks.filter(b => Math.abs(b.start - n) <= NEAR_SECONDS * rec.fps).sort((a, b) => Math.abs(a.start - n) - Math.abs(b.start - n))[0];
+    const list = st[kind.list];
+    const near = list.filter(b => Math.abs(b.start - n) <= NEAR_SECONDS * rec.fps).sort((a, b) => Math.abs(a.start - n) - Math.abs(b.start - n))[0];
     if (near) {
-      if (near.start === n) return say('Commercial break ' + numberOf(near) + ' already starts on this picture.');
+      if (near.start === n) return say(kind.Name + ' ' + numberOf(near, kind) + ' already starts on this picture.');
       if (!isOpen(near) && n >= endFrame(near)) return say('The start must come before the end.', 'bad');
       change(() => { near.start = n; });
-      return say('Moved the start of commercial break ' + numberOf(near) + ' to ' + fmtTenths(tenthsOfFrame(n)) + '.', 'ok');
+      return say('Moved the start of ' + kind.name + ' ' + numberOf(near, kind) + ' to ' + fmtTenths(tenthsOfFrame(n)) + '.', 'ok');
     }
-    const open = st.breaks.find(isOpen);
-    if (open) return say('Commercial break ' + numberOf(open) + ' (starts ' + fmtTenths(tenthsOfFrame(open.start)) + ') has no end yet. Mark its end first, or delete it.', 'bad');
-    const at = where(n);
-    if (at.kind === 'break') return say('This picture is already inside commercial break ' + at.number + '.', 'bad');
+    const open = list.find(isOpen);
+    if (open) return say(kind.Name + ' ' + numberOf(open, kind) + ' (starts ' + fmtTenths(tenthsOfFrame(open.start)) + ') has no end yet. Mark its end first, or delete it.', 'bad');
+    const at = where(n, kind);
+    if (at.kind === 'break') return say('This picture is already inside ' + kind.name + ' ' + at.number + '.', 'bad');
+    if (kind === STATION && where(n).kind === 'program') return say('Station material is part of a commercial break. Mark where the commercial break starts first (press S), then its station material.', 'bad');
     let made;
-    change(() => { made = { id: st.nextId++, start: n, end: null }; st.breaks.push(made); });
-    say('Commercial break ' + numberOf(made) + ' starts at ' + fmtTenths(tenthsOfFrame(n)) + '. Now find its end and press E.', 'ok');
+    change(() => { made = { id: st.nextId++, start: n, end: null }; list.push(made); });
+    say(kind.Name + ' ' + numberOf(made, kind) + ' starts at ' + fmtTenths(tenthsOfFrame(n)) + '. Now find its end and press ' + kind.endKey + '.', 'ok');
   }
 
-  function markEnd() {
+  function markEnd(kind = BREAK) {
     const n = stop();
-    const open = st.breaks.find(isOpen);
+    const list = st[kind.list];
+    const open = list.find(isOpen);
     if (open) {
       if (n <= open.start) return say('The end must come after the start (' + fmtTenths(tenthsOfFrame(open.start)) + ').', 'bad');
-      const next = sorted().find(b => b.start > open.start);
-      if (next && n > next.start) return say('That would run into commercial break ' + numberOf(next) + '.', 'bad');
+      const next = sorted(kind).find(b => b.start > open.start);
+      if (next && n > next.start) return say('That would run into ' + kind.name + ' ' + numberOf(next, kind) + '.', 'bad');
       change(() => { open.end = n; });
-      return say('Commercial break ' + numberOf(open) + ': ' + spanText(open) + '.', 'ok');
+      return say(kind.Name + ' ' + numberOf(open, kind) + ': ' + spanText(open) + '.', 'ok');
     }
-    const near = st.breaks.filter(b => Math.abs(endFrame(b) - n) <= NEAR_SECONDS * rec.fps).sort((a, b) => Math.abs(endFrame(a) - n) - Math.abs(endFrame(b) - n))[0];
+    const near = list.filter(b => Math.abs(endFrame(b) - n) <= NEAR_SECONDS * rec.fps).sort((a, b) => Math.abs(endFrame(a) - n) - Math.abs(endFrame(b) - n))[0];
     if (near) {
-      if (!near.toEnd && near.end === n) return say('Commercial break ' + numberOf(near) + ' already ends on this picture.');
+      if (!near.toEnd && near.end === n) return say(kind.Name + ' ' + numberOf(near, kind) + ' already ends on this picture.');
       if (n <= near.start) return say('The end must come after the start.', 'bad');
       change(() => { near.end = n; near.toEnd = false; });
-      return say('Moved the end of commercial break ' + numberOf(near) + ': ' + spanText(near) + '.', 'ok');
+      return say('Moved the end of ' + kind.name + ' ' + numberOf(near, kind) + ': ' + spanText(near) + '.', 'ok');
     }
-    say('No commercial break is waiting for an end. Press S on its first picture first.', 'bad');
+    say('No ' + kind.name + ' is waiting for an end. Press ' + kind.startKey + ' on its first picture first.', 'bad');
   }
 
+  // Whatever has no end yet runs to the end: a commercial break, the station material in it, or both.
   function markToEnd() {
-    const open = st.breaks.find(isOpen);
-    if (!open) return say('Mark where the commercial break starts first.', 'bad');
-    if (sorted().some(b => b.start > open.start)) return say('Another commercial break starts after this one, so it can\'t run to the end.', 'bad');
-    change(() => { open.end = null; open.toEnd = true; });
-    say('Commercial break ' + numberOf(open) + ' runs to the end of the recording: ' + spanText(open) + '.', 'ok');
+    const waiting = [];
+    for (const kind of [BREAK, STATION]) {
+      const open = st[kind.list].find(isOpen);
+      if (!open) continue;
+      if (sorted(kind).some(b => b.start > open.start)) return say('Another ' + kind.name + ' starts after this one, so it can\'t run to the end.', 'bad');
+      waiting.push([kind, open]);
+    }
+    if (!waiting.length) return say('Mark where the commercial break starts first.', 'bad');
+    change(() => { for (const [, open] of waiting) { open.end = null; open.toEnd = true; } });
+    say(waiting.map(([kind, open]) => kind.Name + ' ' + numberOf(open, kind) + ' runs to the end of the recording: ' + spanText(open) + '.').join(' '), 'ok');
+  }
+
+  // The station material that goes when a commercial break is deleted: what starts inside it.
+  function stationIn(b) {
+    const next = sorted().find(x => x.start > b.start);
+    const until = isOpen(b) ? (next ? next.start : Infinity) : endFrame(b);
+    return st.station.filter(s => s.start >= b.start && s.start < until);
   }
 
   // ---------- the video ----------
@@ -567,15 +633,18 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
     $('clock').textContent = fmtTenths(tenthsOfFrame(n));
     $('clock-frame').textContent = 'picture ' + n.toLocaleString('en-US');
     $('tl-head').style.left = (n / rec.frames * 100) + '%';
-    const at = where(n);
-    const key = at.kind + (at.number || '');
+    const at = where(n), sm = where(n, STATION);
+    const key = at.kind + (at.number || '') + sm.kind + (sm.number || '');
     if (key !== lastWhere) {
       lastWhere = key;
       const here = $('here');
-      here.className = 'here ' + (at.kind === 'program' ? 'program' : 'cb');
-      here.textContent = at.kind === 'program' ? 'Program' : at.kind === 'break' ? 'Commercial break ' + at.number : 'Commercial break ' + at.number + ' — no end yet';
+      here.className = 'here ' + (sm.kind !== 'program' ? 'sm' : at.kind === 'program' ? 'program' : 'cb');
+      const text = at.kind === 'program' ? 'Program' : at.kind === 'break' ? 'Commercial break ' + at.number : 'Commercial break ' + at.number + ' — no end yet';
+      here.textContent = sm.kind === 'program' ? text
+        : at.kind === 'program' ? 'Station material outside a commercial break'
+        : text + (sm.kind === 'break' ? ', station material' : ', station material with no end yet');
       for (const tr of $('breaks').querySelectorAll('tr[data-id]')) {
-        const on = at.b && +tr.dataset.id === at.b.id;
+        const on = (at.b && +tr.dataset.id === at.b.id) || (sm.b && +tr.dataset.id === sm.b.id);
         tr.classList.toggle('at', !!on);
         if (on) tr.scrollIntoView({ block: 'nearest' });
       }
@@ -662,13 +731,18 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
 
   function renderBreaks() {
     const list = sorted();
+    const station = sorted(STATION);
     const problems = findProblems();
     const badIds = new Set(problems.map(p => p.id));
 
-    // the list
+    // the list: each commercial break, with the station material that starts in it under it
+    const rows = [
+      ...list.map((b, i) => ({ b, kind: BREAK, number: i + 1 })),
+      ...station.map((b, i) => ({ b, kind: STATION, number: i + 1 })),
+    ].sort((x, y) => x.b.start - y.b.start || (x.kind === BREAK ? -1 : 1));
     const box = $('breaks');
     box.innerHTML = '';
-    if (!list.length) {
+    if (!rows.length) {
       const p = document.createElement('div');
       p.className = 'empty';
       p.textContent = 'None marked yet. Stop on the first picture of a commercial break and press S.';
@@ -678,11 +752,12 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
       table.className = 'bt';
       table.innerHTML = '<thead><tr><th>#</th><th>Starts</th><th>Ends</th><th>Length</th><th></th></tr></thead>';
       const body = document.createElement('tbody');
-      list.forEach((b, i) => {
+      rows.forEach(({ b, kind, number }) => {
         const tr = document.createElement('tr');
         tr.dataset.id = b.id;
-        if (badIds.has(b.id)) { tr.className = 'bad'; tr.title = problems.filter(p => p.id === b.id).map(p => p.text).join(' '); }
-        cell(tr, String(i + 1));
+        tr.className = (kind === STATION ? 'sm' : '') + (badIds.has(b.id) ? ' bad' : '');
+        if (badIds.has(b.id)) tr.title = problems.filter(p => p.id === b.id).map(p => p.text).join(' ');
+        cell(tr, kind === STATION ? '↳ ' + number : String(number)).title = kind.Name + ' ' + number;
         const s = tenthsOfFrame(b.start), e = endTenths(b);
         cell(tr, button(fmtTenths(s), 'btn link', 'Go to the start', () => seekFrame(b.start)));
         if (e == null) cell(tr, 'no end yet').className = 'muted';
@@ -695,19 +770,22 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
             const n = stop();
             if (!isOpen(b) && n >= endFrame(b)) return say('The start must come before the end.', 'bad');
             change(() => { b.start = n; });
-            say('Moved the start of commercial break ' + numberOf(b) + ' to ' + fmtTenths(tenthsOfFrame(n)) + '.', 'ok');
+            say('Moved the start of ' + kind.name + ' ' + numberOf(b, kind) + ' to ' + fmtTenths(tenthsOfFrame(n)) + '.', 'ok');
           }),
           button('End here', 'btn tiny', 'Move this end to the picture showing now', () => {
             const n = stop();
             if (n <= b.start) return say('The end must come after the start.', 'bad');
             change(() => { b.end = n; b.toEnd = false; });
-            say('Commercial break ' + numberOf(b) + ': ' + spanText(b) + '.', 'ok');
+            say(kind.Name + ' ' + numberOf(b, kind) + ': ' + spanText(b) + '.', 'ok');
           }),
           button('Check', 'btn tiny', 'Play 3 seconds before to 2 seconds after its start, then its end', () => checkBreak(b)),
-          button('Delete', 'btn tiny', 'Remove this commercial break', () => {
-            const number = numberOf(b);
-            change(() => { st.breaks = st.breaks.filter(x => x.id !== b.id); });
-            say('Deleted commercial break ' + number + '. Undo brings it back.', 'ok');
+          button('Delete', 'btn tiny', kind === BREAK ? 'Remove this commercial break and the station material in it' : 'Remove this stretch of station material', () => {
+            const gone = kind === BREAK ? stationIn(b) : [];
+            change(() => {
+              st[kind.list] = st[kind.list].filter(x => x.id !== b.id);
+              st.station = st.station.filter(x => !gone.includes(x));
+            });
+            say('Deleted ' + kind.name + ' ' + number + (gone.length ? ' and the station material in it' : '') + '. Undo brings it back.', 'ok');
           }),
         );
         cell(tr, acts, 'acts');
@@ -716,10 +794,12 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
       table.append(body);
       box.append(table);
     }
+    const length = b => endTenths(b) == null ? 0 : endTenths(b) - tenthsOfFrame(b.start);
     const done = list.filter(b => endTenths(b) != null);
-    const total = done.reduce((sum, b) => sum + endTenths(b) - tenthsOfFrame(b.start), 0);
+    const total = done.reduce((sum, b) => sum + length(b), 0);
+    const stationTotal = station.reduce((sum, b) => sum + length(b), 0);
     $('breaks-title').textContent = 'Commercial breaks (' + list.length + ')';
-    $('breaks-total').textContent = done.length ? (total / 600).toFixed(1) + ' min of ' + hoursText(rec.length) : '';
+    $('breaks-total').textContent = done.length ? (total / 600).toFixed(1) + ' min of ' + hoursText(rec.length) + (stationTotal ? ', ' + (stationTotal / 600).toFixed(1) + ' min of it station material' : '') : '';
 
     // the bar across the whole recording
     const tl = $('tl-breaks');
@@ -734,19 +814,27 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
       }
       tl.append(d);
     }
+    for (const b of station) {
+      const d = document.createElement('div');
+      d.style.left = (b.start / rec.frames * 100) + '%';
+      if (isOpen(b)) d.className = 'tl-open sm';
+      else { d.className = 'tl-station'; d.style.width = ((endFrame(b) - b.start) / rec.frames * 100) + '%'; }
+      tl.append(d);
+    }
 
     // the pictures
     for (const el of $('strip').querySelectorAll('.th')) {
       const kind = where(thumbFrame(+el.dataset.i)).kind;
       el.classList.toggle('in-break', kind === 'break');
       el.classList.toggle('open', kind === 'open');
+      el.classList.toggle('in-station', where(thumbFrame(+el.dataset.i), STATION).kind === 'break');
     }
 
     // the label file
     const ok = !problems.length;
     $('verdict').className = 'verdict ' + (ok ? 'ok' : 'bad');
     $('verdict').textContent = ok
-      ? (list.length ? 'No problems: ' + list.length + ' commercial break' + (list.length === 1 ? '' : 's') + '.' : 'No commercial breaks marked yet.')
+      ? (list.length ? 'No problems: ' + list.length + ' commercial break' + (list.length === 1 ? '' : 's') + (station.length ? ', ' + station.length + ' stretch' + (station.length === 1 ? '' : 'es') + ' of station material' : '') + '.' : 'No commercial breaks marked yet.')
       : 'Fix before saving:';
     $('problems').innerHTML = '';
     for (const p of problems) { const li = document.createElement('li'); li.textContent = p.text; $('problems').append(li); }
@@ -801,12 +889,14 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
 
   function toml() {
     const lines = ['recording = "' + rec.fp + '"', 'channel = "' + st.channel + '"'];
-    const done = sorted().filter(b => endTenths(b) != null);
-    if (!done.length) lines.push('commercial_breaks = []');
-    else {
-      lines.push('commercial_breaks = [');
-      for (const b of done) lines.push('  { start = "' + fmtTenths(tenthsOfFrame(b.start)) + '", end = "' + fmtTenths(endTenths(b)) + '" },');
-      lines.push(']');
+    for (const kind of [BREAK, STATION]) {
+      const done = sorted(kind).filter(b => endTenths(b) != null);
+      if (!done.length) lines.push(kind.field + ' = []');
+      else {
+        lines.push(kind.field + ' = [');
+        for (const b of done) lines.push('  { start = "' + fmtTenths(tenthsOfFrame(b.start)) + '", end = "' + fmtTenths(endTenths(b)) + '" },');
+        lines.push(']');
+      }
     }
     return lines.join('\n') + '\n';
   }
@@ -934,7 +1024,8 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
       if (field in out) fail('the field ' + field + ' twice');
       eat('=');
       if (field === 'recording' || field === 'channel') out[field] = string();
-      else if (field === 'commercial_breaks') {
+      else if (field === BREAK.field || field === STATION.field) {
+        const what = (field === BREAK.field ? BREAK : STATION).one;
         out[field] = [];
         eat('[');
         while (text[i] !== ']') {
@@ -942,15 +1033,15 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
           eat('{');
           while (text[i] !== '}') {
             const part = name();
-            if (part !== 'start' && part !== 'end') fail('the field ' + part + ' in a commercial break');
-            if (part in one) fail(part + ' twice in one commercial break');
+            if (part !== 'start' && part !== 'end') fail('the field ' + part + ' in a ' + what);
+            if (part in one) fail(part + ' twice in one ' + what);
             eat('=');
             one[part] = string();
             skip();
             if (text[i] === ',') { i++; skip(); } else if (text[i] !== '}') fail(shown() + ' where , or } should be');
           }
           eat('}');
-          if (!('start' in one) || !('end' in one)) fail('a commercial break without both a start and an end');
+          if (!('start' in one) || !('end' in one)) fail('a ' + what + ' without both a start and an end');
           out[field].push(one);
           if (text[i] === ',') { i++; skip(); } else if (text[i] !== ']') fail(shown() + ' where , or ] should be');
         }
@@ -967,23 +1058,26 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
     const target = RECS.find(r => r.fp === file.recording);
     if (!target) return say('That label file isn\'t for one of the recordings on this page (its fingerprint doesn\'t match). Nothing was changed.', 'bad');
     if (!('channel' in file)) return say('That label file has no channel. Nothing was changed.', 'bad');
-    const found = [];
-    for (const [index, one] of (file.commercial_breaks || []).entries()) {
-      const s = parseTime(one.start), e = parseTime(one.end);
-      if (s == null || e == null) return say('Commercial break ' + (index + 1) + ' in that label file (' + one.start + ' to ' + one.end + ') has a time this page can\'t read. Nothing was changed.', 'bad');
-      // `validate` rejects a time past the end of the recording, so it isn't quietly pulled back here.
-      if (s > target.lastTenth || e > target.lastTenth) return say('Commercial break ' + (index + 1) + ' in that label file (' + one.start + ' to ' + one.end + ') runs past the end of the recording (' + fmtTenths(target.lastTenth) + '). Nothing was changed.', 'bad');
-      found.push(e === target.lastTenth ? { start: frameOfTenths(s, target), end: null, toEnd: true } : { start: frameOfTenths(s, target), end: frameOfTenths(e, target) });
+    const found = {};
+    for (const kind of [BREAK, STATION]) {
+      found[kind.list] = [];
+      for (const [index, one] of (file[kind.field] || []).entries()) {
+        const s = parseTime(one.start), e = parseTime(one.end);
+        if (s == null || e == null) return say(kind.Name + ' ' + (index + 1) + ' in that label file (' + one.start + ' to ' + one.end + ') has a time this page can\'t read. Nothing was changed.', 'bad');
+        // `validate` rejects a time past the end of the recording, so it isn't quietly pulled back here.
+        if (s > target.lastTenth || e > target.lastTenth) return say(kind.Name + ' ' + (index + 1) + ' in that label file (' + one.start + ' to ' + one.end + ') runs past the end of the recording (' + fmtTenths(target.lastTenth) + '). Nothing was changed.', 'bad');
+        found[kind.list].push(e === target.lastTenth ? { start: frameOfTenths(s, target), end: null, toEnd: true } : { start: frameOfTenths(s, target), end: frameOfTenths(e, target) });
+      }
     }
-    const have = state.recs[target.file].breaks.length;
-    if (have && !confirm('Replace the ' + have + ' commercial break' + (have === 1 ? '' : 's') + ' marked for ' + target.file + ' with the ' + found.length + ' in this file?')) return;
+    const have = state.recs[target.file].breaks.length, haveStation = state.recs[target.file].station.length;
+    if ((have || haveStation) && !confirm('Replace the ' + have + ' commercial break' + (have === 1 ? '' : 's') + ' marked for ' + target.file + ', and their station material, with the ' + found.breaks.length + ' in this file?')) return;
     if (target !== rec) openRec(target);
     change(() => {
-      st.breaks = found.map(b => ({ id: st.nextId++, ...b }));
+      for (const kind of [BREAK, STATION]) st[kind.list] = found[kind.list].map(b => ({ id: st.nextId++, ...b }));
       st.channel = file.channel;
     });
     renderDetails();
-    say('Loaded ' + found.length + ' commercial break' + (found.length === 1 ? '' : 's') + ' for ' + target.file + '.', 'ok');
+    say('Loaded ' + found.breaks.length + ' commercial break' + (found.breaks.length === 1 ? '' : 's') + (found.station.length ? ' and ' + found.station.length + ' stretch' + (found.station.length === 1 ? '' : 'es') + ' of station material' : '') + ' for ' + target.file + '.', 'ok');
   }
   function restoreBackup(text) {
     let data;
@@ -1006,9 +1100,11 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
     for (const r of RECS) {
       const s = state.recs[r.file];
       const done = s.breaks.filter(b => b.toEnd || b.end != null);
-      const tenths = done.reduce((sum, b) => sum + (b.toEnd ? r.lastTenth : tenthsOfFrame(b.end, r)) - tenthsOfFrame(b.start, r), 0);
+      const addLength = (sum, b) => sum + (b.toEnd ? r.lastTenth : tenthsOfFrame(b.end, r)) - tenthsOfFrame(b.start, r);
+      const tenths = done.reduce(addLength, 0);
+      const stationTenths = s.station.filter(b => b.toEnd || b.end != null).reduce(addLength, 0);
       if (s.finished) { doneSeconds += r.length; doneMs += s.spentMs; doneCount++; }
-      lines.push('| `' + r.file + '` | ' + s.channel + ' | ' + hoursText(r.length) + ' | ' + s.breaks.length + ' (' + (tenths / 600).toFixed(1) + ' min) | '
+      lines.push('| `' + r.file + '` | ' + s.channel + ' | ' + hoursText(r.length) + ' | ' + s.breaks.length + ' (' + (tenths / 600).toFixed(1) + ' min' + (stationTenths ? ', ' + (stationTenths / 600).toFixed(1) + ' min of it station material' : '') + ') | '
         + (s.finished ? 'Finished' : s.breaks.length ? 'Under way' : 'Not started') + ' | ' + (s.spentMs ? Math.round(s.spentMs / 60000) + ' min' : '-') + ' | ' + (s.logo || '-') + ' |');
     }
     lines.push('');
@@ -1027,8 +1123,10 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
   // ---------- wiring ----------
   $('btn-play').addEventListener('click', togglePlay);
   for (const b of document.querySelectorAll('[data-step]')) b.addEventListener('click', () => step(b.dataset.step));
-  $('btn-start').addEventListener('click', markStart);
-  $('btn-end').addEventListener('click', markEnd);
+  $('btn-start').addEventListener('click', () => markStart(BREAK));
+  $('btn-end').addEventListener('click', () => markEnd(BREAK));
+  $('btn-sm-start').addEventListener('click', () => markStart(STATION));
+  $('btn-sm-end').addEventListener('click', () => markEnd(STATION));
   $('btn-to-end').addEventListener('click', markToEnd);
   $('btn-undo').addEventListener('click', undo);
   $('opt-sound').addEventListener('change', ev => { state.sound = ev.target.checked; video.muted = !state.sound; persist(); });
@@ -1044,9 +1142,9 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
   $('btn-copy').addEventListener('click', ev => copyText(toml(), ev.currentTarget));
   $('btn-backup').addEventListener('click', () => download('label-page-backup.json', JSON.stringify({ store: STORE, saved: new Date().toISOString(), state }, null, 1), 'application/json'));
   $('btn-clear').addEventListener('click', () => {
-    if (!st.breaks.length) return;
-    if (!confirm('Remove all ' + st.breaks.length + ' commercial breaks marked for ' + rec.file + '? Undo brings them back until you close the page.')) return;
-    change(() => { st.breaks = []; });
+    if (!st.breaks.length && !st.station.length) return;
+    if (!confirm('Remove all ' + st.breaks.length + ' commercial breaks marked for ' + rec.file + ', and their station material? Undo brings them back until you close the page.')) return;
+    change(() => { st.breaks = []; st.station = []; });
     say('Removed. Undo brings them back.', 'ok');
   });
   $('btn-load').addEventListener('click', () => $('file').click());
@@ -1091,8 +1189,8 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
       'ArrowRight': () => step(ev.shiftKey ? '+10s' : '+1s'),
       '[': () => setSpeed(SPEEDS[Math.max(0, SPEEDS.indexOf(state.speed) - 1)]),
       ']': () => setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(state.speed) + 1)]),
-      's': () => { if (!ev.repeat) markStart(); },
-      'e': () => { if (!ev.repeat) markEnd(); },
+      's': () => { if (!ev.repeat) markStart(ev.shiftKey ? STATION : BREAK); },
+      'e': () => { if (!ev.repeat) markEnd(ev.shiftKey ? STATION : BREAK); },
       'Home': () => seekFrame(0),
       'End': () => seekFrame(rec.frames - 1),
     }[key];
@@ -1104,7 +1202,7 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
   window.addEventListener('beforeunload', () => { st.pos = curFrame(); persist(); });
 
   // For checking the page from a test: nothing here is used by the page itself.
-  window.labelPage = { state: () => state, rec: () => rec, seekFrame, curFrame, markStart, markEnd, markToEnd, undo, toml, importToml, restoreBackup, summaryText, findProblems, openRec, RECS };
+  window.labelPage = { state: () => state, rec: () => rec, seekFrame, curFrame, markStart, markEnd, markToEnd, BREAK, STATION, undo, toml, importToml, restoreBackup, summaryText, findProblems, openRec, RECS };
 
   $('opt-sound').checked = state.sound;
   $('opt-follow').checked = state.follow;

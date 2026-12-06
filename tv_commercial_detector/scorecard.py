@@ -13,7 +13,9 @@ Saved as JSON, one file per run::
           "name": "comskip",
           "kind": "look-ahead",
           "overall": {"missed_commercial_breaks":
-                        {"value": 1, "based_on": {"commercial_breaks": 12}}, ...},
+                        {"value": 1, "based_on": {"commercial_breaks": 12}},
+                      "program_muted":
+                        {"value": 41.2, "based_on": {"seconds": 9400.0}}, ...},
           "per_recording": {"a.mp4": {...}},
           "errors": {"b.mp4": "comskip not found"}
         },
@@ -199,6 +201,13 @@ def _measures_json(measures: dict[str, Measure]) -> dict:
     }
 
 
+MUTING_MEASURE_LABELS = {
+    "program_muted": "Program muted",
+    "commercials_heard": "Commercials heard",
+    "station_material_heard": "Station material heard",
+}
+"""The measures of what muting every reported commercial break loses and leaves."""
+
 LOOK_AHEAD_MEASURE_LABELS = {
     "missed_commercial_breaks": "Missed commercial breaks",
     "false_flips_per_hour": "False flips per hour",
@@ -208,6 +217,7 @@ LOOK_AHEAD_MEASURE_LABELS = {
     "end_offset_median_size": "End offset, median size",
     "end_offset_p95_size": "End offset, 95th percentile size",
     "end_offset_median": "End offset, median",
+    **MUTING_MEASURE_LABELS,
 }
 
 CANDIDATE_MEASURE_LABELS = {
@@ -220,6 +230,7 @@ CANDIDATE_MEASURE_LABELS = {
     "startup_delay_median": "Startup delay, median",
     "false_flips_per_hour": "False flips per hour",
     "processing_speed": "Processing speed",
+    **MUTING_MEASURE_LABELS,
 }
 
 MEASURE_LABELS = {
@@ -298,9 +309,12 @@ def _cell(name: str, measure: Measure) -> str:
     -------
     str
         For example ``2 of 12``, ``95.0% of 20``, ``0.50 in 6.0 h``,
-        ``0.120 s/s in 6.0 h``, ``1.5 s (10)`` or ``-0.3 s (10)``; ``-``
-        stands for a value there is nothing to measure.
+        ``0.120 s/s in 6.0 h``, ``41.2 s of 2.6 h``, ``1.5 s (10)`` or
+        ``-0.3 s (10)``; ``-`` stands for a value there is nothing to measure.
     """
+    if name in MUTING_MEASURE_LABELS:
+        value = "-" if measure.value is None else f"{measure.value:.1f} s"
+        return f"{value} of {_duration(measure.based_on['seconds'])}"
     if name == "missed_commercial_breaks":
         return f"{measure.value} of {measure.based_on['commercial_breaks']}"
     if name in _SHARES:
@@ -317,6 +331,27 @@ def _cell(name: str, measure: Measure) -> str:
         return f"- ({count})"
     value = f"{measure.value:+.1f}" if name in _SIGNED else f"{measure.value:.1f}"
     return f"{value} s ({count})"
+
+
+def _duration(seconds: float) -> str:
+    """Write how long a labeled kind is on air, in the unit that suits its size.
+
+    Parameters
+    ----------
+    seconds : float
+        The time, in seconds.
+
+    Returns
+    -------
+    str
+        For example ``2.6 h``, ``18.5 min`` or ``40 s``: hours from one hour
+        up, minutes from one minute up, otherwise seconds.
+    """
+    if seconds >= 3600:
+        return f"{seconds / 3600:.1f} h"
+    if seconds >= 60:
+        return f"{seconds / 60:.1f} min"
+    return f"{seconds:.0f} s"
 
 
 def _count(measure: Measure) -> int:

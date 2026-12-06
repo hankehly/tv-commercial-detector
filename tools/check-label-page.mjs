@@ -14,6 +14,7 @@ if (process.argv.length < 4) throw new Error('usage: node tools/check-label-page
 const page = resolve(process.argv[2]);
 const work = resolve(process.argv[3]);
 rmSync(join(work, 'profile'), { recursive: true, force: true });
+rmSync(join(work, 'downloads'), { recursive: true, force: true });
 mkdirSync(join(work, 'downloads'), { recursive: true });
 const PORT = 9337;
 const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
@@ -97,6 +98,53 @@ try {
   check('E with nothing waiting changes nothing', (await evaluate(`labelPage.state().recs[labelPage.rec().file].breaks.length`)) === 1, await evaluate(`document.getElementById('say').textContent`));
   await goto(36000); await key('s', 'KeyS');
   check('S inside a commercial break is refused', (await evaluate(`labelPage.state().recs[labelPage.rec().file].breaks.length`)) === 1, await evaluate(`document.getElementById('say').textContent`));
+
+  // Station material inside that commercial break: Shift S and Shift E, with marks of their own.
+  const SHIFT = { modifiers: 8 };
+  const station = () => evaluate(`JSON.stringify(labelPage.state().recs[labelPage.rec().file].station.map(b => [b.start, b.end]))`);
+  const breaks = () => evaluate(`JSON.stringify(labelPage.state().recs[labelPage.rec().file].breaks.map(b => [b.start, b.end]))`);
+  const said = () => evaluate(`document.getElementById('say').textContent`);
+  const found = () => evaluate(`labelPage.findProblems().map(p => p.text).join(' | ')`);
+  const row = (n, button) => evaluate(`document.querySelectorAll('#breaks tr[data-id]')[${n}].querySelector('.acts button:nth-child(${button})').click()`);
+  await goto(60000); await key('S', 'KeyS', SHIFT);
+  check('Shift S outside a commercial break is refused', (await station()) === '[]' && (await said()).startsWith('Station material is part of a commercial break.'), await said());
+  await goto(34000); await key('S', 'KeyS', SHIFT);
+  check('Shift S starts station material with no end', (await station()) === '[[34000,null]]' && (await found()) === 'Station material 1 (starts 00:18:54.5) has no end yet.', await found());
+  check('download waits for its end', await evaluate(`document.getElementById('btn-download').disabled`));
+  await goto(34400); await key('E', 'KeyE', SHIFT);
+  toml = await evaluate(`labelPage.toml()`);
+  check('Shift S and Shift E write 00:18:54.5 to 00:19:07.8', toml.endsWith('commercial_breaks = [\n  { start = "00:18:32.4", end = "00:21:17.4" },\n]\nstation_material = [\n  { start = "00:18:54.5", end = "00:19:07.8" },\n]\n') && (await found()) === '', toml);
+  await goto(34030); await key('S', 'KeyS', SHIFT);
+  check('Shift S again nearby moves the station material start only', (await station()) === '[[34030,34400]]' && (await breaks()) === '[[33338,38284]]', await said());
+  await key('z', 'KeyZ', { modifiers: 4 });
+  check('⌘Z undoes it', (await station()) === '[[34000,34400]]');
+  await key('s', 'KeyS');
+  check('S near a station material start leaves it alone', (await station()) === '[[34000,34400]]' && (await breaks()) === '[[33338,38284]]', await said());
+  await goto(34410); await key('Process', 'KeyE', SHIFT);
+  check('Shift E works with Japanese input on', (await station()) === '[[34000,34410]]', await said());
+  await key('z', 'KeyZ', { modifiers: 4 });
+  await goto(34100); await sleep(300);
+  const marked = await evaluate(`(() => {
+    const rows = [...document.querySelectorAll('#breaks tr[data-id]')];
+    return { here: document.getElementById('here').textContent, pill: document.getElementById('here').className, rows: rows.map(tr => tr.className.trim() + ':' + tr.firstChild.textContent).join(','),
+      at: rows.filter(tr => tr.classList.contains('at')).length, bar: document.querySelectorAll('#tl-breaks .tl-station').length, tinted: document.querySelectorAll('#strip .th.in-station').length };
+  })()`);
+  check('says when the video is in station material', marked.here === 'Commercial break 1, station material' && marked.pill === 'here sm' && marked.at === 2, JSON.stringify(marked));
+  check('station material has a row, a stretch on the bar and a tinted picture', marked.rows === 'at:1,sm at:↳ 1' && marked.bar === 1 && marked.tinted === 1, JSON.stringify(marked));
+  await goto(34400); await key('S', 'KeyS', SHIFT);
+  check('station material that touches is a problem', (await found()) === 'Station material 2 (starts 00:19:07.8) has no end yet. | Station material 1 and 2 overlap or touch at 00:19:07.8. Touching ones are one stretch: join them.', await found());
+  await key('z', 'KeyZ', { modifiers: 4 });
+  await goto(34001); await row(1, 2);
+  check('station material that ends at its start is a problem', (await found()) === 'Station material 1 ends at or before its start (00:18:54.5 to 00:18:54.5).', await found());
+  await key('z', 'KeyZ', { modifiers: 4 });
+  await goto(34200); await row(0, 2);
+  check('station material outside its commercial break is a problem', (await found()) === "Station material 1 (00:18:54.5 to 00:19:07.8) isn't inside a commercial break. Station material is part of a commercial break: mark the commercial break around it." && (await evaluate(`document.getElementById('btn-download').disabled`)), await found());
+  await key('z', 'KeyZ', { modifiers: 4 });
+  await row(0, 4);
+  check('deleting a commercial break deletes its station material', (await breaks()) === '[]' && (await station()) === '[]', await said());
+  await key('z', 'KeyZ', { modifiers: 4 });
+  check('⌘Z brings both back', (await evaluate(`labelPage.toml()`)) === toml && (await found()) === '', await found());
+
   await goto(150605); await key('s', 'KeyS');
   await goto(100000); await key('s', 'KeyS');
   check('a second S far away is refused while one has no end', (await evaluate(`labelPage.state().recs[labelPage.rec().file].breaks.length`)) === 2, await evaluate(`document.getElementById('say').textContent`));
@@ -160,6 +208,7 @@ try {
   await evaluate(`(() => { document.querySelector('input[name=logo][value=Yes]').click(); const n = document.getElementById('notes'); n.value = 'Logo is gone for every commercial.'; n.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('finished').click(); })()`);
   const summary = await evaluate(`labelPage.summaryText()`);
   check('summary has the logo answer and the note', summary.includes('| Yes |') && summary.includes('Logo is gone for every commercial.') && summary.includes('1 finished recording'), '\n' + summary);
+  check('summary has the station material', summary.includes('| 2 (8.0 min, 0.2 min of it station material) |'));
   await evaluate(`document.getElementById('btn-download').click()`);
   const file = join(work, 'downloads', '2026-11-01_17-01-22.toml');
   for (let i = 0; i < 50 && !existsSync(file); i++) await sleep(100);
@@ -168,12 +217,16 @@ try {
   // Saved between visits, and a label file loads back to the same thing.
   // Work saved for a recording that isn't on the page this time must not be thrown away.
   await evaluate(`labelPage.state().recs['unplugged.mp4'] = { channel: 'TBS', breaks: [{ id: 1, start: 300, end: 900 }], nextId: 2, logo: 'Yes', notes: 'kept', spentMs: 60000, finished: true, pos: 0 }`);
+  // Work saved before the page knew about station material has no list of it.
+  await evaluate(`labelPage.state().recs['2026-11-01_13-59-38.mp4'] = { channel: 'Fuji TV', breaks: [{ id: 1, start: 300, end: 900 }], nextId: 2, logo: '', notes: '', spentMs: 0, finished: false, pos: 0 }`);
   await send('Page.reload'); await sleep(300);
   for (let i = 0; i < 100 && !(await evaluate(`!!window.labelPage && document.getElementById('video').readyState >= 1`).catch(() => false)); i++) await sleep(100);
   check('work survives a reload', (await evaluate(`labelPage.toml()`)) === toml);
   const kept = await evaluate(`JSON.stringify((JSON.parse(localStorage.getItem('tvcd-label-pilot-v1')).recs || {})['unplugged.mp4'] || null)`);
   check('work saved for a recording missing from the page is kept', kept === JSON.stringify({ channel: 'TBS', breaks: [{ id: 1, start: 300, end: 900 }], nextId: 2, logo: 'Yes', notes: 'kept', spentMs: 60000, finished: true, pos: 0 }), kept);
   check('a recording missing from the page is not shown', (await evaluate(`document.querySelectorAll('#recs .rec').length`)) === 6);
+  const old = await evaluate(`JSON.stringify(labelPage.state().recs['2026-11-01_13-59-38.mp4'])`);
+  check('work saved without station material opens with none', old === JSON.stringify({ channel: 'Fuji TV', breaks: [{ id: 1, start: 300, end: 900 }], station: [], nextId: 2, logo: '', notes: '', spentMs: 0, finished: false, pos: 0 }), old);
   await sleep(500);
   check('the place in the video survives a reload', (await evaluate(`labelPage.curFrame()`)) === 33338, await evaluate(`labelPage.curFrame()`));
   await evaluate(`labelPage.importToml(${JSON.stringify(toml)})`);
@@ -185,6 +238,7 @@ try {
   const load = async text => { await evaluate(`labelPage.importToml(${JSON.stringify(text)})`); return { toml: await evaluate(`labelPage.toml()`), said: await evaluate(`document.getElementById('say').textContent`) }; };
   let loaded = await load(tbs + 'commercial_breaks = [\n  # { start = "00:01:00", end = "00:02:00" },\n  { end = "00:20:00", start = "00:18:00.5" }, # swapped order\n]\n');
   check('a label file with comments and end before start loads as written', loaded.toml.includes('commercial_breaks = [\n  { start = "00:18:00.5", end = "00:20:00.0" },\n]'), loaded.said);
+  check('a label file with no station material writes an empty list', loaded.toml.endsWith(']\nstation_material = []\n'), loaded.toml);
   const before = loaded.toml;
   for (const [what, text] of [
     ['an array of tables', tbs + '[[commercial_breaks]]\nstart = "00:01:00"\nend = "00:02:00"\n'],
@@ -194,6 +248,10 @@ try {
     ['an end past the end of the recording', tbs + 'commercial_breaks = [{ start = "03:00:00", end = "03:01:27.8" }]\n'],
     ['a start past the end of the recording', tbs + 'commercial_breaks = [{ start = "03:02:00", end = "03:01:27.7" }]\n'],
     ['no channel', tbs.split('\n')[0] + '\ncommercial_breaks = []\n'],
+    ['station material with an unknown field', tbs + 'station_material = [{ start = "00:01:00", end = "00:01:10", kind = "promo" }]\n'],
+    ['station material with a time that can\'t be read', tbs + 'station_material = [{ start = "00:01:00", end = "1:10" }]\n'],
+    ['station material with no end', tbs + 'station_material = [{ start = "00:01:00" }]\n'],
+    ['station material past the end of the recording', tbs + 'commercial_breaks = [{ start = "03:00:00", end = "03:01:27.7" }]\nstation_material = [{ start = "03:01:00", end = "03:01:27.8" }]\n'],
     ['another recording\'s fingerprint', 'recording = "' + 'f'.repeat(64) + '"\nchannel = "TBS"\n'],
   ]) {
     loaded = await load(text);
@@ -201,6 +259,12 @@ try {
   }
   loaded = await load(tbs + 'commercial_breaks = [{ start = "03:00:00", end = "03:01:27.7" }]\n');
   check('a label file ending exactly at the end of the recording loads as written', loaded.toml.includes('{ start = "03:00:00.0", end = "03:01:27.7" }') && (await evaluate(`labelPage.findProblems().length`)) === 0, loaded.said);
+  loaded = await load(tbs + 'station_material = [{ end = "00:12:13.2", start = "00:12:03.2" }]\ncommercial_breaks = [{ start = "00:12:03.2", end = "00:15:03" }, { start = "00:20:00", end = "00:20:05" }]\n');
+  check('a label file with station material loads as written', loaded.toml.endsWith('station_material = [\n  { start = "00:12:03.2", end = "00:12:13.2" },\n]\n') && loaded.said === 'Loaded 2 commercial breaks and 1 stretch of station material for 2026-11-01_10-56-55.mp4.' && (await evaluate(`labelPage.findProblems().length`)) === 0, loaded.said + ' ' + loaded.toml);
+  loaded = await load(tbs + 'commercial_breaks = [{ start = "00:20:00", end = "00:20:05" }]\nstation_material = [{ start = "00:20:00", end = "00:20:05" }, { start = "00:30:00", end = "00:30:05" }]\n');
+  check('station material may fill a commercial break, but not sit outside one', (await evaluate(`labelPage.findProblems().map(p => p.text).join(' | ')`)) === "Station material 2 (00:30:00.0 to 00:30:05.0) isn't inside a commercial break. Station material is part of a commercial break: mark the commercial break around it.", await evaluate(`labelPage.findProblems().map(p => p.text).join(' | ')`));
+  loaded = await load(tbs + 'commercial_breaks = [{ start = "03:00:00", end = "03:01:27.7" }]\nstation_material = [{ start = "03:01:00", end = "03:01:27.7" }]\n');
+  check('station material ending exactly at the end of the recording loads as written', loaded.toml.endsWith('station_material = [\n  { start = "03:01:00.0", end = "03:01:27.7" },\n]\n') && (await evaluate(`labelPage.findProblems().length`)) === 0, loaded.said);
   // Restoring a backup: Undo must not bring back what was marked before it.
   const backup = await evaluate(`JSON.stringify({ store: 'tvcd-label-pilot-v1', saved: 'the check', state: labelPage.state() })`);
   const restored = await evaluate(`labelPage.toml()`);

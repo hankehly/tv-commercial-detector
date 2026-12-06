@@ -113,6 +113,7 @@ def test_validate_summarises_labels_and_lists_channels_without_a_logo_file(
         '  { start = "00:20:00", end = "00:22:00" },\n'
         '  { start = "00:40:00", end = "00:42:30.5" },\n'
         "]\n"
+        'station_material = [{ start = "00:42:15.5", end = "00:42:30.5" }]\n'
     )
     (data / "logos").mkdir()
     (data / "logos" / "TBS.lgd").write_bytes(b"logo")
@@ -126,7 +127,8 @@ def test_validate_summarises_labels_and_lists_channels_without_a_logo_file(
     assert exit_code == 0
     assert f"INFO And the label files in {labels}" in log
     assert (
-        "INFO Labeled 3 commercial breaks on 2 channels: NTV, TBS. "
+        "INFO Labeled 3 commercial breaks, with 1 stretches of station material, "
+        "on 2 channels: NTV, TBS. "
         "Skipped 0 without a usable label file."
     ) in log
     assert (
