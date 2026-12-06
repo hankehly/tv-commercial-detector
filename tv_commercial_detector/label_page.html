@@ -534,10 +534,10 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
   function markStart(kind = BREAK) {
     const n = stop();
     const list = st[kind.list];
-    const near = list.filter(b => Math.abs(b.start - n) <= NEAR_SECONDS * rec.fps).sort((a, b) => Math.abs(a.start - n) - Math.abs(b.start - n))[0];
+    // A finished one that ends at or before this picture can't be moved here, so a new one may start close after it.
+    const near = list.filter(b => Math.abs(b.start - n) <= NEAR_SECONDS * rec.fps && (isOpen(b) || n < endFrame(b))).sort((a, b) => Math.abs(a.start - n) - Math.abs(b.start - n))[0];
     if (near) {
       if (near.start === n) return say(kind.Name + ' ' + numberOf(near, kind) + ' already starts on this picture.');
-      if (!isOpen(near) && n >= endFrame(near)) return say('The start must come before the end.', 'bad');
       change(() => { near.start = n; });
       return say('Moved the start of ' + kind.name + ' ' + numberOf(near, kind) + ' to ' + fmtTenths(tenthsOfFrame(n)) + '.', 'ok');
     }
@@ -586,11 +586,13 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
     say(waiting.map(([kind, open]) => kind.Name + ' ' + numberOf(open, kind) + ' runs to the end of the recording: ' + spanText(open) + '.').join(' '), 'ok');
   }
 
-  // The station material that goes when a commercial break is deleted: what starts inside it.
+  // The station material that goes when a commercial break is deleted: what starts inside it, by
+  // the times the label file will hold, as insideBreak() judges it.
   function stationIn(b) {
     const next = sorted().find(x => x.start > b.start);
-    const until = isOpen(b) ? (next ? next.start : Infinity) : endFrame(b);
-    return st.station.filter(s => s.start >= b.start && s.start < until);
+    const from = tenthsOfFrame(b.start);
+    const until = isOpen(b) ? (next ? tenthsOfFrame(next.start) : Infinity) : endTenths(b);
+    return st.station.filter(s => tenthsOfFrame(s.start) >= from && tenthsOfFrame(s.start) < until);
   }
 
   // ---------- the video ----------

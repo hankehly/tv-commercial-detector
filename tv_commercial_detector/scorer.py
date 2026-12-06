@@ -43,8 +43,11 @@ Bridge                     The end offset of the commercial break before it
                            break that runs across it, isn't measured there; an
                            edge reported further out is. Nothing else changes.
 Island                     Left out of every measure above. A reported
-                           commercial break that matches an island and no
-                           scored commercial break isn't a false flip.
+                           commercial break that matches an island, or covers
+                           all of it, and matches no scored commercial break
+                           isn't a false flip, if it starts no earlier than
+                           0.5 s before the island and ends no later than 5 s
+                           after it: the same leeway a candidate gets.
 =========================  ====================================================
 
 How candidates are scored, from one full run over each recording:
@@ -90,9 +93,10 @@ False flip                 While settled, a change to any state other than the
                            recording's end, nor any change from 0.5 s before a
                            bridge starts until it ends. Nor is a change from
                            0.5 s before an island starts until it ends, if
-                           ``PROGRAM`` is reported again within 5 s of the
-                           island's end, so a candidate that enters during an
-                           island has to leave; one ending in the last 5 s of
+                           the state is ``PROGRAM`` at the island's end or
+                           changes to it within 5 s after, so a candidate that
+                           enters during an island has to leave and stay
+                           left; one ending in the last 5 s of
                            the recording is forgiven either way. Counted per
                            hour of recording scored.
 Processing speed           The full run's processing time divided by the
@@ -401,7 +405,10 @@ def tally_look_ahead(
         if not end_forgiven:
             end_offsets.append(_milliseconds(latest - labeled.end_seconds))
     on_islands = {
-        index for island in islands for index in _matches(island, reported)
+        index
+        for island in islands
+        for index, reported_break in enumerate(reported)
+        if _on_island(island, reported_break)
     } - matched_reported
     return LookAheadTally(
         commercial_breaks=len(commercial_breaks),
@@ -417,6 +424,38 @@ def tally_look_ahead(
             recording,
             [(each.start_seconds, each.end_seconds) for each in reported],
         ),
+    )
+
+
+def _on_island(island: CommercialBreak, reported: ReportedCommercialBreak) -> bool:
+    """Tell whether a reported commercial break is a forgiven report of an island.
+
+    Parameters
+    ----------
+    island : CommercialBreak
+        The island.
+    reported : ReportedCommercialBreak
+        The reported commercial break.
+
+    Returns
+    -------
+    bool
+        ``True`` if it overlaps the island by more than
+        ``MATCH_OVERLAP_SECONDS`` or covers all of it, starts no earlier than
+        ``LABELING_IMPRECISION_SECONDS`` before the island, and ends no later
+        than ``DELAY_LIMIT_SECONDS`` after it. Covering counts so that an
+        island too short to overlap by that much can still be forgiven.
+    """
+    start, end = island.start_seconds, island.end_seconds
+    covers = reported.start_seconds <= start and reported.end_seconds >= end
+    overlaps = (
+        _overlap(start, end, reported.start_seconds, reported.end_seconds)
+        > MATCH_OVERLAP_SECONDS
+    )
+    return (
+        (covers or overlaps)
+        and _offset(reported.start_seconds, start) >= -LABELING_IMPRECISION_SECONDS
+        and _offset(reported.end_seconds, end) <= DELAY_LIMIT_SECONDS
     )
 
 
@@ -978,8 +1017,8 @@ def _false_flips(
 
     An island is another. The labeled state stays ``PROGRAM`` through it, and
     no change from ``LABELING_IMPRECISION_SECONDS`` before it starts until it
-    ends is a false flip, provided ``PROGRAM`` is reported again within
-    ``DELAY_LIMIT_SECONDS`` of its end. An island ending in the last
+    ends is a false flip, provided the state is ``PROGRAM`` at its end or
+    changes to it within ``DELAY_LIMIT_SECONDS`` after. An island ending in the last
     ``END_MARGIN_SECONDS`` of the recording is forgiven either way.
 
     Parameters
@@ -1406,13 +1445,17 @@ class _Timeline:
         Returns
         -------
         bool
-            ``True`` if the state is the one looked for at the edge, or first
-            changes to it at most ``limit`` after the edge; a change up to
-            ``LABELING_IMPRECISION_SECONDS`` before the edge counts as on
-            time.
+            ``True`` if the state is the one looked for at the edge, or
+            changes to it after the edge and at most ``limit`` after it. A
+            change to it just before the edge counts only if it still holds
+            at the edge.
         """
-        reached = self.reached(state, edge, math.inf)
-        return reached is not None and _delay(reached, edge) <= limit
+        if self.state_at(edge) == state:
+            return True
+        return any(
+            0 < _offset(at, edge) <= limit and reported == state
+            for at, reported in self.changes
+        )
 
     def muted(self) -> list[tuple[float, float]]:
         """Return the stretches during which the state is ``COMMERCIAL_BREAK``.

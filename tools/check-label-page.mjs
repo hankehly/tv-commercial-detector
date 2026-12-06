@@ -147,6 +147,19 @@ try {
   check('deleting a commercial break deletes its station material', (await breaks()) === '[]' && (await station()) === '[]', await said());
   await key('z', 'KeyZ', { modifiers: 4 });
   check('⌘Z brings both back', (await evaluate(`labelPage.toml()`)) === toml && (await problemText()) === '', await problemText());
+  await goto(34200); await key('E', 'KeyE', SHIFT);
+  await goto(34250); await key('S', 'KeyS', SHIFT);
+  check('Shift S just after a short stretch starts another', (await station()) === '[[34000,34200],[34250,null]]', await said());
+  await key('z', 'KeyZ', { modifiers: 4 }); await key('z', 'KeyZ', { modifiers: 4 });
+  // Pictures 33338 and 33339 are both 00:18:32.4 in the label file, so station material from 33338
+  // is inside a commercial break from 33339, and goes with it.
+  await goto(33339); await key('s', 'KeyS');
+  await evaluate(`labelPage.state().recs[labelPage.rec().file].station[0].start = 33338`);
+  check('station material a picture early but at the same tenth is inside', (await breaks()) === '[[33339,38284]]' && (await problemText()) === '', await problemText());
+  await row(0, 4);
+  check('deleting that commercial break deletes the station material too', (await breaks()) === '[]' && (await station()) === '[]', await said());
+  await key('z', 'KeyZ', { modifiers: 4 }); await key('z', 'KeyZ', { modifiers: 4 });
+  check('⌘Z brings back the commercial break and its station material as they were', (await evaluate(`labelPage.toml()`)) === toml, await evaluate(`labelPage.toml()`));
 
   await goto(150605); await key('s', 'KeyS');
   await goto(100000); await key('s', 'KeyS');

@@ -1553,6 +1553,11 @@ def test_island_is_not_scored_as_a_commercial_break(
         ([(PROGRAM, 0.0), (CB, 603.0), (PROGRAM, 615.1)], 1),
         # Never comes back.
         ([(PROGRAM, 0.0), (CB, 603.0)], 1),
+        # Back 0.3 s before it ends, and still back at its end.
+        ([(PROGRAM, 0.0), (CB, 603.0), (PROGRAM, 609.7)], 0),
+        # Back 0.4 s before it ends, but in again 0.1 s before and stays in:
+        # no way back, so both changes into it count.
+        ([(PROGRAM, 0.0), (CB, 603.0), (PROGRAM, 609.6), (CB, 609.9)], 2),
         # Enters 0.6 s before it starts, outside the island.
         ([(PROGRAM, 0.0), (CB, 599.4), (PROGRAM, 613.0)], 1),
         # Enters 1 s after it has ended.

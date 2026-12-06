@@ -741,6 +741,56 @@ def test_island_is_left_out_of_a_look_ahead_detectors_counts(
     }
 
 
+@pytest.mark.parametrize(
+    ("reported", "false_flips"),
+    [
+        # Starts 0.5 s early and ends 5 s late: the leeway a candidate gets.
+        ((599.5, 615.0), 0),
+        # Ends 20 s late: the program after the island is muted too long.
+        ((600.0, 630.0), 1),
+        # Starts 0.6 s early.
+        ((599.4, 610.0), 1),
+        # Starts a minute early.
+        ((540.0, 610.0), 1),
+    ],
+)
+def test_report_of_an_island_is_forgiven_only_near_its_edges(
+    recording_set: RecordingSet, reported: tuple[float, float], false_flips: int
+) -> None:
+    # An island from 600 to 610 s in an hour with no other commercial break.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:10:00", "00:10:10")],
+        station_material=[("00:10:00", "00:10:10")],
+    )
+    detector = FakeDetector("fake", {"a.mp4": [reported]})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["false_flips_per_hour"]["value"] == false_flips
+
+
+def test_report_covering_an_island_too_short_to_overlap_is_forgiven(
+    recording_set: RecordingSet,
+) -> None:
+    # An island of 0.4 s can't be overlapped by more than 0.5 s, so a report
+    # that covers all of it is forgiven instead.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:10:00", "00:10:00.4")],
+        station_material=[("00:10:00", "00:10:00.4")],
+    )
+    detector = FakeDetector("fake", {"a.mp4": [(600.0, 600.4)]})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    assert overall["false_flips_per_hour"]["value"] == 0.0
+
+
 def test_reported_commercial_breaks_that_overlap_are_muted_once(
     recording_set: RecordingSet,
 ) -> None:
