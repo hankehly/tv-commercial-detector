@@ -71,6 +71,9 @@ try {
   for (let i = 0; i < 100 && !(await evaluate(`!!window.labelPage && document.getElementById('video').readyState >= 1`).catch(() => false)); i++) await sleep(100);
 
   check('opens on the shortest recording', await evaluate(`labelPage.rec().file`) === '2026-11-01_17-01-22.mp4');
+  // This recording has a label file, so its channel is already filled in. Without one, the download has to wait for it.
+  check('a labeled recording opens with its channel', (await evaluate(`document.getElementById('channel').value`)) === 'NTV', await evaluate(`document.getElementById('channel').value`));
+  await evaluate(`(() => { const c = document.getElementById('channel'); c.value = ''; c.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   check('download waits for a channel', await evaluate(`document.getElementById('btn-download').disabled`), await evaluate(`document.getElementById('problems').textContent`));
   await evaluate(`(() => { const c = document.getElementById('channel'); c.value = 'NTV'; c.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   check('logo files are suggested as channels', (await evaluate(`[...document.querySelectorAll('#channels option')].map(o => o.value).join(',')`)) === 'Fuji TV,NTV,TBS,TV Asahi,TV Tokyo');
@@ -104,16 +107,16 @@ try {
   const station = () => evaluate(`JSON.stringify(labelPage.state().recs[labelPage.rec().file].station.map(b => [b.start, b.end]))`);
   const breaks = () => evaluate(`JSON.stringify(labelPage.state().recs[labelPage.rec().file].breaks.map(b => [b.start, b.end]))`);
   const said = () => evaluate(`document.getElementById('say').textContent`);
-  const found = () => evaluate(`labelPage.findProblems().map(p => p.text).join(' | ')`);
+  const problemText = () => evaluate(`labelPage.findProblems().map(p => p.text).join(' | ')`);
   const row = (n, button) => evaluate(`document.querySelectorAll('#breaks tr[data-id]')[${n}].querySelector('.acts button:nth-child(${button})').click()`);
   await goto(60000); await key('S', 'KeyS', SHIFT);
   check('Shift S outside a commercial break is refused', (await station()) === '[]' && (await said()).startsWith('Station material is part of a commercial break.'), await said());
   await goto(34000); await key('S', 'KeyS', SHIFT);
-  check('Shift S starts station material with no end', (await station()) === '[[34000,null]]' && (await found()) === 'Station material 1 (starts 00:18:54.5) has no end yet.', await found());
+  check('Shift S starts station material with no end', (await station()) === '[[34000,null]]' && (await problemText()) === 'Station material 1 (starts 00:18:54.5) has no end yet.', await problemText());
   check('download waits for its end', await evaluate(`document.getElementById('btn-download').disabled`));
   await goto(34400); await key('E', 'KeyE', SHIFT);
   toml = await evaluate(`labelPage.toml()`);
-  check('Shift S and Shift E write 00:18:54.5 to 00:19:07.8', toml.endsWith('commercial_breaks = [\n  { start = "00:18:32.4", end = "00:21:17.4" },\n]\nstation_material = [\n  { start = "00:18:54.5", end = "00:19:07.8" },\n]\n') && (await found()) === '', toml);
+  check('Shift S and Shift E write 00:18:54.5 to 00:19:07.8', toml.endsWith('commercial_breaks = [\n  { start = "00:18:32.4", end = "00:21:17.4" },\n]\nstation_material = [\n  { start = "00:18:54.5", end = "00:19:07.8" },\n]\n') && (await problemText()) === '', toml);
   await goto(34030); await key('S', 'KeyS', SHIFT);
   check('Shift S again nearby moves the station material start only', (await station()) === '[[34030,34400]]' && (await breaks()) === '[[33338,38284]]', await said());
   await key('z', 'KeyZ', { modifiers: 4 });
@@ -132,18 +135,18 @@ try {
   check('says when the video is in station material', marked.here === 'Commercial break 1, station material' && marked.pill === 'here sm' && marked.at === 2, JSON.stringify(marked));
   check('station material has a row, a stretch on the bar and a tinted picture', marked.rows === 'at:1,sm at:↳ 1' && marked.bar === 1 && marked.tinted === 1, JSON.stringify(marked));
   await goto(34400); await key('S', 'KeyS', SHIFT);
-  check('station material that touches is a problem', (await found()) === 'Station material 2 (starts 00:19:07.8) has no end yet. | Station material 1 and 2 overlap or touch at 00:19:07.8. Touching ones are one stretch: join them.', await found());
+  check('station material that touches is a problem', (await problemText()) === 'Station material 2 (starts 00:19:07.8) has no end yet. | Station material 1 and 2 overlap or touch at 00:19:07.8. Touching ones are one stretch: join them.', await problemText());
   await key('z', 'KeyZ', { modifiers: 4 });
   await goto(34001); await row(1, 2);
-  check('station material that ends at its start is a problem', (await found()) === 'Station material 1 ends at or before its start (00:18:54.5 to 00:18:54.5).', await found());
+  check('station material that ends at its start is a problem', (await problemText()) === 'Station material 1 ends at or before its start (00:18:54.5 to 00:18:54.5).', await problemText());
   await key('z', 'KeyZ', { modifiers: 4 });
   await goto(34200); await row(0, 2);
-  check('station material outside its commercial break is a problem', (await found()) === "Station material 1 (00:18:54.5 to 00:19:07.8) isn't inside a commercial break. Station material is part of a commercial break: mark the commercial break around it." && (await evaluate(`document.getElementById('btn-download').disabled`)), await found());
+  check('station material outside its commercial break is a problem', (await problemText()) === "Station material 1 (00:18:54.5 to 00:19:07.8) isn't inside a commercial break. Station material is part of a commercial break: mark the commercial break around it." && (await evaluate(`document.getElementById('btn-download').disabled`)), await problemText());
   await key('z', 'KeyZ', { modifiers: 4 });
   await row(0, 4);
   check('deleting a commercial break deletes its station material', (await breaks()) === '[]' && (await station()) === '[]', await said());
   await key('z', 'KeyZ', { modifiers: 4 });
-  check('⌘Z brings both back', (await evaluate(`labelPage.toml()`)) === toml && (await found()) === '', await found());
+  check('⌘Z brings both back', (await evaluate(`labelPage.toml()`)) === toml && (await problemText()) === '', await problemText());
 
   await goto(150605); await key('s', 'KeyS');
   await goto(100000); await key('s', 'KeyS');
@@ -176,6 +179,43 @@ try {
   await key(']', 'BracketRight');
   check('] speeds up to 2×', (await evaluate(`document.getElementById('video').playbackRate`)) === 2);
   await key('[', 'BracketLeft');
+
+  // Transitions: ↑ and ↓ stop on them, and the picture before shows beside the video.
+  const found = await evaluate(`({ t: labelPage.rec().transitions, c: labelPage.rec().changes })`);
+  check('both ends of the first commercial break are transitions', found.t.includes(33338) && found.t.includes(38284), `${found.t.length} transitions`);
+  check('every transition is a picture change', found.t.every(n => found.c.includes(n)), `${found.c.length} picture changes`);
+  const beside = () => evaluate(`({ off: document.getElementById('before-box').classList.contains('off'), t: document.getElementById('before').currentTime,
+    change: document.getElementById('change').hidden ? '' : document.getElementById('change').textContent, into: document.getElementById('into').hidden ? '' : document.getElementById('into').textContent,
+    said: document.getElementById('say').textContent })`);
+  await goto(33345);
+  await key('ArrowUp', 'ArrowUp'); await sleep(700);
+  check('↑ stops on the transition before', (await evaluate(`labelPage.curFrame()`)) === 33338, await evaluate(`labelPage.curFrame()`));
+  let side = await beside();
+  check('the picture before shows beside it', !side.off && Math.abs(side.t - 33337.5 / FPS) < 0.002, JSON.stringify(side));
+  check('says it is a transition at the start of the commercial break', side.change.startsWith('Transition') && side.into === '0.0 s into it', JSON.stringify(side));
+  await shot('transition.png');
+  await key('ArrowDown', 'ArrowDown'); await sleep(700);
+  const nextTransition = found.t[found.t.indexOf(33338) + 1];
+  check('↓ stops on the transition after', (await evaluate(`labelPage.curFrame()`)) === nextTransition, await evaluate(`labelPage.curFrame()`));
+  await goto(33338);
+  await key('ArrowDown', 'ArrowDown', { modifiers: 8 }); await sleep(700);
+  const nextChange = found.c[found.c.indexOf(33338) + 1];
+  side = await beside();
+  check('Shift ↓ stops on the next picture change', (await evaluate(`labelPage.curFrame()`)) === nextChange && nextChange <= nextTransition, await evaluate(`labelPage.curFrame()`));
+  check('says how far into the commercial break it is', side.into === ((nextChange - 33338) / FPS).toFixed(1) + ' s into it', JSON.stringify(side));
+  await goto(nextChange + 1); await sleep(300);
+  side = await beside();
+  check('a picture that is no picture change says nothing', side.change === '' && !found.c.includes(nextChange + 1), JSON.stringify(side));
+  await key(' ', 'Space'); await sleep(1000);
+  side = await beside();
+  check('the picture before is hidden while the video plays', side.off && side.change === '', JSON.stringify(side));
+  await key('ArrowUp', 'ArrowUp'); await sleep(700);
+  const stoppedOn = await evaluate(`labelPage.curFrame()`);
+  check('↑ while playing stops on a transition', (await evaluate(`document.getElementById('video').paused`)) && found.t.includes(stoppedOn), stoppedOn);
+  await goto(0);
+  await key('ArrowUp', 'ArrowUp'); await sleep(300);
+  side = await beside();
+  check('↑ on the first picture says there is none before', side.said === 'No transition before this picture.' && side.off, JSON.stringify(side));
 
   // "Check" plays around both ends and stops.
   await evaluate(`document.querySelector('#breaks tr[data-id] .acts button:nth-child(3)').click()`);
