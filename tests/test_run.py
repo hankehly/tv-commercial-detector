@@ -18,7 +18,15 @@ from recording_sets import STARTED_AT, RecordingSet, without_muting
 from tv_commercial_detector import cli, settings
 from tv_commercial_detector.benchmark import run
 from tv_commercial_detector.cli import main
-from tv_commercial_detector.detectors import Recording
+from tv_commercial_detector.detectors import DetectorKind, Recording
+from tv_commercial_detector.scorecard import (
+    LOOK_AHEAD_MEASURE_LABELS,
+    DetectorScorecard,
+    Scorecard,
+    ScoredRecording,
+    format_tables,
+)
+from tv_commercial_detector.scorer import Measure
 from tv_commercial_detector.settings import DATA_FOLDER_VARIABLE
 
 
@@ -436,7 +444,7 @@ def test_run_command_prints_the_scorecard_as_a_table_and_reports_errors(
         # and the 1 s after 179 s are commercials.
         "Program muted": ["30.0 s of 58.0 min", "30.0 s of 58.0 min", "error"],
         "Commercials heard": ["3.0 s of 2.0 min", "3.0 s of 2.0 min", "error"],
-        "Station material heard": ["- of 0 s", "- of 0 s", "error"],
+        "Station material heard": ["- of 0.0 s", "- of 0.0 s", "error"],
     }
     assert "ERROR fake on b.mp4: tool exited 1" in log
 
@@ -772,6 +780,30 @@ def test_report_of_an_island_is_forgiven_only_near_its_edges(
     assert overall["false_flips_per_hour"]["value"] == false_flips
 
 
+def test_program_on_both_sides_of_an_island_is_not_a_bridge_for_a_look_ahead_detector(
+    recording_set: RecordingSet,
+) -> None:
+    # Commercial breaks from 60 to 180 s and 195 to 300 s, with an island
+    # from 185 to 190 s between them. The island splits the 15 s between
+    # them, so neither side is a bridge, and the one report from 60 to 300 s
+    # has every edge measured: 120 s late at the first end, 135 s early at
+    # the second start.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:01:00", "00:03:00"), ("00:03:05", "00:03:10"), ("00:03:15", "00:05:00")],
+        station_material=[("00:03:05", "00:03:10")],
+    )
+    detector = FakeDetector("fake", {"a.mp4": [(60.0, 300.0)]})
+
+    scorecard = recording_set.run(detector)
+
+    overall = scorecard["detectors"][0]["overall"]
+    two = {"commercial_breaks": 2}
+    assert overall["start_offset_median"] == {"value": -67.5, "based_on": two}
+    assert overall["end_offset_median"] == {"value": 60.0, "based_on": two}
+
+
 def test_report_covering_an_island_too_short_to_overlap_is_forgiven(
     recording_set: RecordingSet,
 ) -> None:
@@ -804,3 +836,32 @@ def test_reported_commercial_breaks_that_overlap_are_muted_once(
     overall = scorecard["detectors"][0]["overall"]
     assert overall["program_muted"]["value"] == 5.0
     assert overall["commercials_heard"]["value"] == 0.0
+
+
+def test_short_muting_totals_keep_their_tenths_in_the_printed_table() -> None:
+    # 0.4 s of station material, all of it heard: the table must not say
+    # "0.4 s of 0 s".
+    measures = {
+        name: Measure(0, {"commercial_breaks": 0}) for name in LOOK_AHEAD_MEASURE_LABELS
+    }
+    measures["false_flips_per_hour"] = Measure(0.0, {"hours": 1.0})
+    measures["program_muted"] = Measure(0.0, {"seconds": 3599.6})
+    measures["commercials_heard"] = Measure(None, {"seconds": 0.0})
+    measures["station_material_heard"] = Measure(0.4, {"seconds": 0.4})
+    scorecard = Scorecard(
+        started_at=STARTED_AT,
+        recordings=[ScoredRecording("a.mp4", "NTV", 1.0, 0)],
+        detectors=[
+            DetectorScorecard(
+                "fake",
+                DetectorKind.LOOK_AHEAD,
+                overall=measures,
+                per_recording={"a.mp4": measures},
+            )
+        ],
+    )
+
+    lines = format_tables(scorecard)
+
+    [row] = [line for line in lines if line.startswith("Station material heard")]
+    assert re.split(r" {2,}", row)[1:] == ["0.4 s of 0.4 s", "0.4 s of 0.4 s"]

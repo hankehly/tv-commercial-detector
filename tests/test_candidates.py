@@ -573,7 +573,7 @@ def test_run_command_prints_candidates_with_pass_or_fail_and_look_ahead_without(
             "3.0 s of 2.0 min",
             "120.0 s of 2.0 min",
         ],
-        "Station material heard": ["- of 0 s", "-", "- of 0 s", "- of 0 s"],
+        "Station material heard": ["- of 0.0 s", "-", "- of 0.0 s", "- of 0.0 s"],
     }
     tool_table = lines[lines.index("tool (look-ahead)") + 1 : lines.index("")]
     assert tool_table[0].split() == ["Measure", "Overall", "a.mp4", "b.mp4"]
@@ -1663,3 +1663,29 @@ def test_program_between_a_commercial_break_and_an_island_is_not_a_bridge(
     assert overall["exit_delay_within_limit"] == {"value": 0.0, "based_on": one}
     assert overall["exit_delay_median"] == {"value": 21.0, "based_on": one}
     assert overall["missed_commercial_breaks"] == {"value": 0, "based_on": one}
+
+
+def test_program_on_both_sides_of_an_island_is_not_a_bridge(
+    recording_set: RecordingSet,
+) -> None:
+    # Commercial breaks from 60 to 180 s and 195 to 300 s, with an island
+    # from 185 to 190 s between them: 15 s from one to the other, but the
+    # island splits it, so neither side is a bridge. The candidate stays in
+    # from 60 to 301 s, so it is still in when the second one starts: the
+    # first one's exit is measured, and over 5 s.
+    recording_set.add(
+        "a.mp4",
+        3600.0,
+        [("00:01:00", "00:03:00"), ("00:03:05", "00:03:10"), ("00:03:15", "00:05:00")],
+        station_material=[("00:03:05", "00:03:10")],
+    )
+    candidate = FakeCandidate(
+        "fake", {"a.mp4": [(PROGRAM, 0.0), (CB, 60.0), (PROGRAM, 301.0)]}
+    )
+
+    scorecard = recording_set.run(candidate)
+
+    overall = scorecard["detectors"][0]["overall"]
+    two = {"commercial_breaks": 2}
+    assert overall["exit_delay_within_limit"] == {"value": 0.5, "based_on": two}
+    assert overall["missed_commercial_breaks"] == {"value": 0, "based_on": two}

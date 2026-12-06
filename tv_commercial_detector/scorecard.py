@@ -344,14 +344,15 @@ def _duration(seconds: float) -> str:
     Returns
     -------
     str
-        For example ``2.6 h``, ``18.5 min`` or ``40 s``: hours from one hour
-        up, minutes from one minute up, otherwise seconds.
+        For example ``2.6 h``, ``18.5 min`` or ``40.0 s``: hours from one
+        hour up, minutes from one minute up, otherwise seconds to the tenth,
+        as precisely as the measure beside it.
     """
     if seconds >= 3600:
         return f"{seconds / 3600:.1f} h"
     if seconds >= 60:
         return f"{seconds / 60:.1f} min"
-    return f"{seconds:.0f} s"
+    return f"{seconds:.1f} s"
 
 
 def _count(measure: Measure) -> int:

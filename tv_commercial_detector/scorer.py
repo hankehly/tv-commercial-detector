@@ -379,7 +379,7 @@ def tally_look_ahead(
     missed = extra_pieces = 0
     start_offsets: list[float] = []
     end_offsets: list[float] = []
-    bridges_after = _followed_by_bridge(commercial_breaks)
+    bridges_after = _followed_by_bridge(commercial_breaks, islands)
     bridges_before = [False, *bridges_after[:-1]]
     for labeled, bridge_before, bridge_after in zip(
         commercial_breaks, bridges_before, bridges_after
@@ -955,7 +955,7 @@ def tally_candidate(
     entry_delays: list[float] = []
     exit_delays: list[float] = []
     next_starts = [later.start_seconds for later in labeled[1:]] + [math.inf]
-    bridges_after = _followed_by_bridge(labeled)
+    bridges_after = _followed_by_bridge(labeled, islands)
     for labeled_break, next_start, bridge_after in zip(
         labeled, next_starts, bridges_after
     ):
@@ -1045,7 +1045,7 @@ def _false_flips(
     stretches = [
         (0.0, State.COMMERCIAL_BREAK if under_way else State.PROGRAM, forgiven_until)
     ]
-    bridges_after = _followed_by_bridge(labeled)
+    bridges_after = _followed_by_bridge(labeled, islands)
     for index, labeled_break in enumerate(labeled):
         start, end = labeled_break.start_seconds, labeled_break.end_seconds
         if start > 0.0:
@@ -1081,24 +1081,33 @@ def _false_flips(
     return false_flips
 
 
-def _followed_by_bridge(labeled: Sequence[CommercialBreak]) -> list[bool]:
+def _followed_by_bridge(
+    labeled: Sequence[CommercialBreak], islands: Sequence[CommercialBreak]
+) -> list[bool]:
     """Tell which labeled commercial breaks have a bridge right after them.
 
     Parameters
     ----------
     labeled : Sequence[CommercialBreak]
-        The labeled commercial breaks, sorted, not touching.
+        The labeled commercial breaks that are scored, sorted, not touching.
+    islands : Sequence[CommercialBreak]
+        The islands, which sit between them.
 
     Returns
     -------
     list[bool]
         For each one, ``True`` if the program between it and the next is at
         most ``BRIDGE_SECONDS`` long, to the microsecond, so float noise
-        can't make a stretch of exactly that length too long. ``False`` for the
-        last.
+        can't make a stretch of exactly that length too long, and no island
+        lies between them: an island doesn't count as a commercial break on
+        either side of a bridge. ``False`` for the last.
     """
     bridges = [
         _offset(later.start_seconds, earlier.end_seconds) <= BRIDGE_SECONDS
+        and not any(
+            earlier.end_seconds <= island.start_seconds < later.start_seconds
+            for island in islands
+        )
         for earlier, later in itertools.pairwise(labeled)
     ]
     return [*bridges, False] if labeled else []
