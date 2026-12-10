@@ -35,6 +35,7 @@ The quickest way to write a label file is the labeling page: a web page that run
 | Times | Marks land on a whole picture and are written to the tenth of a second |
 | Transitions | `↑` and `↓` stop on the transition before or after: a picture change that falls in a short silence, which is how a commercial starts and ends. With `Shift` they stop on any picture change, for an edge with no silence; `,` and `.` still step one picture |
 | The picture before | Shown beside the video while it is stopped, so a transition's two sides can be compared without stepping back and forth |
+| Corrections | Pressing `S` or `E` within 10 s of a start or end moves it there. `E` in the program after a commercial break moves its end there from any distance. `S` on an earlier picture followed by `E` inside the commercial break joins the two, which moves its start earlier. "Start here" and "End here" on a row move a start or end any distance |
 | Problems | Shows what `validate` would reject (no end, overlapping or touching commercial breaks, station material outside a commercial break, no channel) before the file can be downloaded |
 | Saving | Keeps your work in the browser as you go; "Download a backup of everything" saves all of it to a file |
 | Notes | Times your labeling per recording and asks whether the channel's logo disappears during commercial breaks; "Labeling notes…" turns that into a table to paste into an issue |
