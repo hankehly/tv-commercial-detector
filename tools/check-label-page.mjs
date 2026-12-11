@@ -100,7 +100,12 @@ try {
   await key('z', 'KeyZ', { modifiers: 4 });
   check('⌘Z undoes it', (await evaluate(`labelPage.toml()`)).includes('end = "00:21:17.4"'));
   await goto(60000); await key('e', 'KeyE');
-  check('E with nothing waiting changes nothing', (await evaluate(`labelPage.state().recs[labelPage.rec().file].breaks.length`)) === 1, await evaluate(`document.getElementById('say').textContent`));
+  check('E in the program far after a commercial break moves its end there', (await evaluate(`JSON.stringify(labelPage.state().recs[labelPage.rec().file].breaks.map(b => [b.start, b.end]))`)) === '[[33338,60000]]', await evaluate(`document.getElementById('say').textContent`));
+  await key('z', 'KeyZ', { modifiers: 4 });
+  await goto(1000); await key('e', 'KeyE');
+  check('E with no commercial break before it changes nothing', (await evaluate(`JSON.stringify(labelPage.state().recs[labelPage.rec().file].breaks.map(b => [b.start, b.end]))`)) === '[[33338,38284]]', await evaluate(`document.getElementById('say').textContent`));
+  await goto(35000); await key('e', 'KeyE');
+  check('E inside a commercial break far from its end is refused', (await evaluate(`JSON.stringify(labelPage.state().recs[labelPage.rec().file].breaks.map(b => [b.start, b.end]))`)) === '[[33338,38284]]' && (await evaluate(`document.getElementById('say').textContent`)).endsWith('use End here on its row.'), await evaluate(`document.getElementById('say').textContent`));
   await goto(36000); await key('s', 'KeyS');
   check('S inside a commercial break is refused', (await evaluate(`labelPage.state().recs[labelPage.rec().file].breaks.length`)) === 1, await evaluate(`document.getElementById('say').textContent`));
 
@@ -162,6 +167,27 @@ try {
   check('deleting that commercial break deletes the station material too', (await breaks()) === '[]' && (await station()) === '[]', await said());
   await key('z', 'KeyZ', { modifiers: 4 }); await key('z', 'KeyZ', { modifiers: 4 });
   check('⌘Z brings back the commercial break and its station material as they were', (await evaluate(`labelPage.toml()`)) === toml, await evaluate(`labelPage.toml()`));
+
+  // Starting a commercial break earlier, from further than 10 s: S on the new first picture, then E inside it joins the two.
+  await goto(32000); await key('s', 'KeyS');
+  check('S before a commercial break says E inside it joins them', (await breaks()) === '[[33338,38284],[32000,null]]' && (await said()).endsWith('or press E anywhere in commercial break 2 to join them.'), await said());
+  await goto(36000); await key('e', 'KeyE');
+  check('E inside the next commercial break joins them, keeping its end and station material', (await breaks()) === '[[32000,38284]]' && (await station()) === '[[34000,34400]]' && (await problemText()) === '' && (await said()).endsWith('joined with what was commercial break 2.'), await said());
+  await key('z', 'KeyZ', { modifiers: 4 });
+  await goto(33338); await key('e', 'KeyE');
+  check('E on the next commercial break\'s first picture joins them too', (await breaks()) === '[[32000,38284]]', await said());
+  await key('z', 'KeyZ', { modifiers: 4 });
+  await goto(40000); await key('e', 'KeyE');
+  check('E past the next commercial break takes it in and ends there', (await breaks()) === '[[32000,40000]]' && (await problemText()) === '', await said());
+  await key('z', 'KeyZ', { modifiers: 4 }); await key('z', 'KeyZ', { modifiers: 4 });
+  check('⌘Z twice leaves it as it was', (await evaluate(`labelPage.toml()`)) === toml, await evaluate(`labelPage.toml()`));
+
+  // Station material: its end moves from further than 10 s only inside its own commercial break.
+  await goto(37000); await key('E', 'KeyE', SHIFT);
+  check('Shift E further on in the same commercial break moves the station material end', (await station()) === '[[34000,37000]]' && (await problemText()) === '', await said());
+  await key('z', 'KeyZ', { modifiers: 4 });
+  await goto(60000); await key('E', 'KeyE', SHIFT);
+  check('Shift E in the program after it changes nothing', (await station()) === '[[34000,34400]]', await said());
 
   await goto(150605); await key('s', 'KeyS');
   await goto(100000); await key('s', 'KeyS');

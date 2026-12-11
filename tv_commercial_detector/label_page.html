@@ -318,7 +318,7 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
         <li>Press <kbd>↓</kbd> to go forward through the commercial break, looking at each picture it stops on, until the <b>first picture of the program</b> is showing. Press <kbd>E</kbd>. A commercial's first picture is usually a multiple of 15 seconds after the one before.</li>
         <li>Mark each stretch of <b>station material</b> in the commercial break, on the way or afterwards: stop on its first picture and press <kbd>Shift</kbd> <kbd>S</kbd>, then on the first picture after it and press <kbd>Shift</kbd> <kbd>E</kbd>. Whatever is left unmarked in the commercial break is commercials.</li>
         <li>If <kbd>↑</kbd> and <kbd>↓</kbd> pass over the right picture, hold <kbd>Shift</kbd> to stop on every picture change, or step one picture at a time.</li>
-        <li>To correct a mark, stop on the right picture within 10 seconds of it and press the same key again, or use <b>Start here</b> / <b>End here</b> on its row.</li>
+        <li>To correct a mark, stop on the right picture and press the same key again: a start or end within 10 seconds moves there. An end also moves from further away, as long as only program lies between: press <kbd>E</kbd> in the program after a commercial break to make it end there. To make a commercial break start earlier, press <kbd>S</kbd> on its new first picture, then <kbd>E</kbd> anywhere in the commercial break: the two are joined. <b>Start here</b> / <b>End here</b> on a row move its start or end to the picture showing, however far.</li>
         <li>When the whole recording is done, tick <b>I've finished this recording</b> and download the label file.</li>
       </ol>
       <p><b>What counts as a commercial break:</b> everything between two stretches of program: a continuous run of commercials and station material, in any mix. Commercial breaks that touch are one commercial break.</p>
@@ -544,11 +544,44 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
     const open = list.find(isOpen);
     if (open) return say(kind.Name + ' ' + numberOf(open, kind) + ' (starts ' + fmtTenths(tenthsOfFrame(open.start)) + ') has no end yet. Mark its end first, or delete it.', 'bad');
     const at = where(n, kind);
-    if (at.kind === 'break') return say('This picture is already inside ' + kind.name + ' ' + at.number + '.', 'bad');
+    if (at.kind === 'break') return say('This picture is already inside ' + kind.name + ' ' + at.number + '. To move its start here, use Start here on its row.', 'bad');
     if (kind === STATION && where(n).kind === 'program') return say('Station material is part of a commercial break. Mark where the commercial break starts first (press S), then its station material.', 'bad');
     let made;
     change(() => { made = { id: st.nextId++, start: n, end: null }; list.push(made); });
-    say(kind.Name + ' ' + numberOf(made, kind) + ' starts at ' + fmtTenths(tenthsOfFrame(n)) + '. Now find its end and press ' + kind.endKey + '.', 'ok');
+    // A commercial break that starts earlier than one already marked is joined to it by pressing E inside that one.
+    const next = kind === BREAK && sorted().find(b => b.start > n);
+    say(kind.Name + ' ' + numberOf(made, kind) + ' starts at ' + fmtTenths(tenthsOfFrame(n)) + '. Now find its end and press ' + kind.endKey
+      + (next ? ', or press E anywhere in commercial break ' + numberOf(next) + ' to join them' : '') + '.', 'ok');
+  }
+
+  // A list of numbers as words: "3", "3 and 4", "3, 4 and 5".
+  const andList = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+
+  // E on a commercial break with no end yet, at or past the start of the next: they are one commercial break.
+  // It takes in every commercial break that starts by this picture, and ends where the last of them ends,
+  // or here if that is later. Their station material stays where it is, inside the joined commercial break.
+  function joinOnto(open, n) {
+    const joined = sorted().filter(b => b !== open && b.start > open.start && b.start <= n);
+    const last = joined[joined.length - 1];
+    const numbers = andList(joined.map(b => numberOf(b)));
+    change(() => {
+      if (last.toEnd) { open.end = null; open.toEnd = true; }
+      else { open.end = Math.max(n, last.end ?? n); open.toEnd = false; }
+      st.breaks = st.breaks.filter(b => !joined.includes(b));
+    });
+    say('Commercial break ' + numberOf(open) + ': ' + spanText(open) + ', joined with what was commercial break ' + numbers + '.', 'ok');
+  }
+
+  // E in the program after a finished stretch, more than NEAR_SECONDS past its end: that end moves here,
+  // however far. Station material only moves within its own commercial break.
+  function moveEndHere(kind, n) {
+    if (where(n, kind).kind !== 'program') return false;
+    const prev = sorted(kind).filter(b => !isOpen(b) && endFrame(b) <= n).pop();
+    if (!prev) return false;
+    if (kind === STATION && (!where(prev.start).b || where(prev.start).b !== where(n - 1).b)) return false;
+    change(() => { prev.end = n; prev.toEnd = false; });
+    say('Moved the end of ' + kind.name + ' ' + numberOf(prev, kind) + ': ' + spanText(prev) + '.', 'ok');
+    return true;
   }
 
   function markEnd(kind = BREAK) {
@@ -558,6 +591,7 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
     if (open) {
       if (n <= open.start) return say('The end must come after the start (' + fmtTenths(tenthsOfFrame(open.start)) + ').', 'bad');
       const next = sorted(kind).find(b => b.start > open.start);
+      if (next && kind === BREAK && n >= next.start) return joinOnto(open, n);
       if (next && n > next.start) return say('That would run into ' + kind.name + ' ' + numberOf(next, kind) + '.', 'bad');
       change(() => { open.end = n; });
       return say(kind.Name + ' ' + numberOf(open, kind) + ': ' + spanText(open) + '.', 'ok');
@@ -569,6 +603,8 @@ dialog textarea { min-height: 300px; font-family: ui-monospace, SFMono-Regular, 
       change(() => { near.end = n; near.toEnd = false; });
       return say('Moved the end of ' + kind.name + ' ' + numberOf(near, kind) + ': ' + spanText(near) + '.', 'ok');
     }
+    if (moveEndHere(kind, n)) return;
+    if (where(n, kind).kind === 'break') return say('This picture is inside ' + kind.name + ' ' + where(n, kind).number + '. To move its end here, use End here on its row.', 'bad');
     say('No ' + kind.name + ' is waiting for an end. Press ' + kind.startKey + ' on its first picture first.', 'bad');
   }
 
