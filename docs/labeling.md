@@ -8,8 +8,8 @@ Label two things: each commercial break, and the station material inside it. Wha
 |---|---|
 | Commercials, including public-service spots such as ACジャパン | Commercial break |
 | Promos, the channel's own campaign spots, station IDs, coming-up-next cards | Commercial break, and station material |
-| Sponsor credit on a full-screen card, or over highlight footage with only an announcer and music | Commercial break, and station material |
-| Sponsor credit laid over the program while the program's own sound carries on | Program |
+| Sponsor credit on its own full-screen card, with none of the program's footage behind it | Commercial break, and station material |
+| Sponsor credit laid over the program's own footage (its studio, scenes, news footage or a preview of what comes next), whatever the sound | Program |
 | Next-episode previews, and anything else the program makes for itself: opening, ending credits, recaps, teasers | Program |
 | In-program advertising, whole-slot shopping programs, short programs listed in the TV guide | Program |
 
