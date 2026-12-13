@@ -12,12 +12,12 @@ This replaces [ADR 0002](0002-what-counts-as-a-commercial-break.md), which count
 | Promos (番宣) and the channel's own campaign spots | Station material | `COMMERCIAL_BREAK` |
 | Station IDs and jingles | Station material | `COMMERCIAL_BREAK` |
 | Coming-up-next cards for the next program | Station material | `COMMERCIAL_BREAK` |
-| Sponsor credit on a full-screen card, or over highlight footage with only an announcer and music | Station material | `COMMERCIAL_BREAK` |
-| Sponsor credit laid over the program while the program's own sound carries on | Program | `PROGRAM` |
+| Sponsor credit on its own full-screen card, with none of the program's footage behind it | Station material | `COMMERCIAL_BREAK` |
+| Sponsor credit laid over the program's own footage (its studio, scenes, news footage or a preview of what comes next), whatever the sound | Program | `PROGRAM` |
 | Next-episode preview (次回予告), and anything else the program makes for itself: opening, ending credits, recaps, teasers | Program | `PROGRAM` |
 | In-program advertising, whole-slot shopping programs (通販番組), short programs listed in the TV guide | Program | `PROGRAM` |
 
-Two of these rows were judgement calls. A next-episode preview is program because the program makes it from its own footage, join_logo_scp keeps it, and it is the hardest item to tell from the program as it starts. An overlaid sponsor credit is program because muting it would cut the program's own sound.
+Two of these rows were judgement calls. A next-episode preview is program because the program makes it from its own footage, join_logo_scp keeps it, and it is the hardest item to tell from the program as it starts. An overlaid sponsor credit is program because muting it would cut the program's own sound. The line between the two sponsor-credit rows is the footage behind the credit, not the sound (settled on 13 December 2026). The rule first written also asked whether only an announcer and music could be heard, but whether the music under an announcer is the program's own cannot be told reliably, and it split two alike credits in the NTV pilot recording: each lasts 5 to 10 s between two runs of commercials, over the program's footage. Where a credit follows the program, the sound runs on into it without a break, while every commercial and promo in that recording starts and ends in silence.
 
 ## How it is scored
 
@@ -48,5 +48,5 @@ The line follows common practice outside the project. Regulators and measurement
 - The channel logo is no longer a clean sign of the program: a promo shown with the logo on is part of a commercial break.
 - A commercial break can open with a promo or a sponsor credit, which lacks the silence and missing logo that announce a commercial.
 - A labeler's doubt about a campaign spot now costs little. Whether it is a commercial or station material changes only the by-kind figures, not what the detector must report.
-- Bridges become rare. Both bridges in the first recording were sponsor credits between two runs of commercials, which now sit inside one commercial break.
+- Bridges stay. Both bridges in the first recording, at 00:30:05.4 and 01:14:47.9, are sponsor credits laid over the program between two runs of commercials, so they are still program, and the scorer accepts either answer for them.
 - Tools that cut promos and sponsor credits together with commercials agree with the labels again, so they are fairer comparisons and better teachers. The [join_logo_scp comparison](../join-logo-scp-commercial-breaks.md) and the research survey were written under earlier rules; each says at its top what changed.

@@ -19,7 +19,7 @@ A continuous run of commercials and station material, in any mix: everything on 
 _Avoid_: break, ad break, CM break, non-program
 
 **Station material**:
-What the channel airs for itself around the programs: promos, station IDs, coming-up-next cards and most sponsor credits. It is part of a commercial break, and the labels mark it inside one.
+What the channel airs for itself around the programs: promos, station IDs, coming-up-next cards and sponsor credits on a full-screen card. It is part of a commercial break, and the labels mark it inside one.
 _Avoid_: station content, interstitial, filler
 
 **Promo**:
@@ -31,7 +31,7 @@ A short channel identification or jingle. Station material.
 _Avoid_: ident, bumper
 
 **Sponsor credit**:
-A card naming a program's sponsors (提供クレジット, "この番組は…の提供でお送りします"). Station material when it fills the screen or runs over highlight footage with only an announcer and music; program when it is laid over the program while the program's own sound carries on.
+A card naming a program's sponsors (提供クレジット, "この番組は…の提供でお送りします"). Station material when it is on its own full-screen card, with none of the program's footage behind it; program when it is laid over the program's own footage, whatever the sound.
 _Avoid_: sponsor card, billboard
 
 **Next-episode preview**:
